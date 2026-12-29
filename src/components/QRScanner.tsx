@@ -18,7 +18,11 @@ function getUserRole(): Role {
     if (profileStr) {
         try {
             const profile = JSON.parse(profileStr);
-            return profile.role || "OWNER";
+            const normalized = String(profile.role || "OWNER").toUpperCase();
+            if (['SUPER_ADMIN', 'ADMIN', 'SUPPORT_ADMIN', 'OWNER'].includes(normalized)) {
+                return normalized as Role;
+            }
+            return "OWNER";
         } catch {
             return "OWNER";
         }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Tag, Calendar, Plus, CheckCircle, XCircle, Trash2, Edit3, Power, AlertCircle } from 'lucide-react';
+import { clearOwnerAuthAndRedirect, getOwnerAuthHeaders, getValidOwnerProfile } from '../lib/auth';
 
 interface Turf {
   id: string;
@@ -33,33 +34,16 @@ export default function BogoOfferManager() {
   const [editDate, setEditDate] = useState('');
   const [editStatus, setEditStatus] = useState(true);
 
-  const getAuthHeaders = () => {
-    const profileStr = localStorage.getItem('kicko_admin_profile');
-    if (profileStr) {
-      try {
-        const profile = JSON.parse(profileStr);
-        if (profile && profile.token) {
-          return { Authorization: `Bearer ${profile.token}` };
-        }
-      } catch (e) { }
-    }
-    return {};
-  };
+  const getAuthHeaders = () => getOwnerAuthHeaders();
 
-  const getOwnerId = () => {
-    const profileStr = localStorage.getItem('kicko_admin_profile');
-    if (profileStr) {
-      try {
-        const profile = JSON.parse(profileStr);
-        return profile.id || '';
-      } catch (e) { }
-    }
-    return '';
-  };
+  const getOwnerId = () => getValidOwnerProfile()?.id || '';
 
   const fetchData = async () => {
     const ownerId = getOwnerId();
-    if (!ownerId) return;
+    if (!ownerId) {
+      clearOwnerAuthAndRedirect();
+      return;
+    }
 
     setLoading(true);
     try {
@@ -79,6 +63,10 @@ export default function BogoOfferManager() {
       const offersRes = await fetch(`http://localhost:5000/api/bogo-offers/owner`, {
         headers: getAuthHeaders()
       });
+      if (offersRes.status === 401 || offersRes.status === 403) {
+        clearOwnerAuthAndRedirect();
+        return;
+      }
       if (offersRes.ok) {
         const offersData = await offersRes.json();
         setOffers(offersData);

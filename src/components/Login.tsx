@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { clearOwnerAuth, getValidOwnerProfile } from "../lib/auth";
 
 interface AdminProfile {
   id: string;
@@ -23,11 +24,18 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
   const [loading, setLoading] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
   const [otp, setOtp] = useState(["", "", "", ""]);
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
 
   // Forgot password states
   const [forgotStep, setForgotStep] = useState<'none' | 'email' | 'reset'>('none');
   const [forgotOtp, setForgotOtp] = useState(["", "", "", ""]);
   const [newPassword, setNewPassword] = useState("");
+
+  useEffect(() => {
+    if (!getValidOwnerProfile()) {
+      clearOwnerAuth();
+    }
+  }, []);
 
   const handleSubmit = async () => {
     setError(null);
@@ -62,6 +70,7 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to send OTP");
+        setDevOtpHint(data.devOtp ? String(data.devOtp) : null);
         setOtpStep(true);
       }
     } catch (err: any) {
@@ -118,6 +127,7 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send OTP");
+      setDevOtpHint(data.devOtp ? String(data.devOtp) : null);
       setForgotStep("reset");
     } catch (err: any) {
       setError(err.message);
@@ -201,6 +211,11 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
             <p className="text-slate-600 text-sm font-medium text-center mb-4">
               We've sent a code to <span className="font-bold">{email}</span>.
             </p>
+            {devOtpHint && (
+              <p className="text-xs text-teal-700 bg-teal-50 border border-teal-200 rounded-xl px-3 py-2 text-center font-medium">
+                Dev Mode OTP: <span className="font-bold tracking-widest">{devOtpHint}</span>
+              </p>
+            )}
             <div className="flex justify-center gap-3 mb-6">
               {forgotOtp.map((digit, idx) => (
                 <input
@@ -254,6 +269,11 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
             <p className="text-slate-600 text-sm font-medium">
               We've sent a 4-digit verification code to <span className="font-bold">{email}</span>.
             </p>
+            {devOtpHint && (
+              <p className="text-xs text-teal-700 bg-teal-50 border border-teal-200 rounded-xl px-3 py-2 font-medium">
+                Dev Mode OTP: <span className="font-bold tracking-widest">{devOtpHint}</span>
+              </p>
+            )}
             <div className="flex justify-center gap-3">
               {otp.map((digit, idx) => (
                 <input

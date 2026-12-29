@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Percent, Plus, Calendar, MapPin, Tag, CheckCircle, Clock, Edit3, Trash2, Power, AlertCircle, RefreshCw, Search } from 'lucide-react';
 import AddEditDiscountModal, { SlotDiscountData } from './AddEditDiscountModal';
+import { clearOwnerAuthAndRedirect, getOwnerAuthHeaders, getValidOwnerProfile } from '../lib/auth';
 
 interface Turf {
   id: string;
@@ -34,45 +35,32 @@ export default function SlotDiscountManager() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDiscount, setEditingDiscount] = useState<SlotDiscountData | null>(null);
 
-  const getAuthHeaders = () => {
-    const profileStr = localStorage.getItem('kicko_admin_profile');
-    if (profileStr) {
-      try {
-        const profile = JSON.parse(profileStr);
-        if (profile && profile.token) {
-          return { Authorization: `Bearer ${profile.token}` };
-        }
-      } catch (e) { }
-    }
-    return {};
-  };
+  const getAuthHeaders = () => getOwnerAuthHeaders();
 
-  const getOwnerId = () => {
-    const profileStr = localStorage.getItem('kicko_admin_profile');
-    if (profileStr) {
-      try {
-        const profile = JSON.parse(profileStr);
-        return profile.id || '';
-      } catch (e) { }
-    }
-    return '';
-  };
+  const getOwnerId = () => getValidOwnerProfile()?.id || '';
 
   const fetchData = async () => {
     setLoading(true);
     setError(null);
     try {
       const ownerId = getOwnerId();
-      // Fetch turfs
-      const turfsRes = await fetch('http://localhost:5000/api/turfs', { headers: getAuthHeaders() });
+      if (!ownerId) {
+        clearOwnerAuthAndRedirect();
+        return;
+      }
+      // Fetch owner's turfs
+      const turfsRes = await fetch(`http://localhost:5000/api/turfs?ownerId=${ownerId}`, { headers: getAuthHeaders() });
       if (turfsRes.ok) {
-        const allTurfs: Turf[] = await turfsRes.json();
-        const myTurfs = allTurfs.filter((t: any) => t.ownerId === ownerId || !ownerId);
-        setTurfs(myTurfs.length > 0 ? myTurfs : allTurfs);
+        const myTurfs: Turf[] = await turfsRes.json();
+        setTurfs(myTurfs);
       }
 
       // Fetch owner slot discounts
       const discRes = await fetch('http://localhost:5000/api/slot-discounts/owner', { headers: getAuthHeaders() });
+      if (discRes.status === 401 || discRes.status === 403) {
+        clearOwnerAuthAndRedirect();
+        return;
+      }
       if (discRes.ok) {
         const data = await discRes.json();
         setDiscounts(data);

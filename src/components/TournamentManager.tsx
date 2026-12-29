@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Trophy, Plus, Calendar, MapPin, Users, DollarSign, Award, Edit3, Trash2, CheckCircle, Clock, Eye, AlertCircle, PlayCircle, StopCircle, RefreshCw } from 'lucide-react';
 import AddEditTournamentModal, { TournamentData } from './AddEditTournamentModal';
 import TournamentRegistrationsModal from './TournamentRegistrationsModal';
+import { clearOwnerAuthAndRedirect, getOwnerAuthHeaders, getValidOwnerProfile } from '../lib/auth';
 
 interface Turf {
   id: string;
@@ -62,46 +63,32 @@ export default function TournamentManager() {
   const [isRegistrationsModalOpen, setIsRegistrationsModalOpen] = useState(false);
   const [selectedTournamentForReg, setSelectedTournamentForReg] = useState<{ id: string; name: string } | null>(null);
 
-  const getAuthHeaders = () => {
-    const profileStr = localStorage.getItem('kicko_admin_profile');
-    if (profileStr) {
-      try {
-        const profile = JSON.parse(profileStr);
-        if (profile && profile.token) {
-          return { Authorization: `Bearer ${profile.token}` };
-        }
-      } catch (e) { }
-    }
-    return {};
-  };
+  const getAuthHeaders = () => getOwnerAuthHeaders();
 
-  const getOwnerId = () => {
-    const profileStr = localStorage.getItem('kicko_admin_profile');
-    if (profileStr) {
-      try {
-        const profile = JSON.parse(profileStr);
-        return profile.id || '';
-      } catch (e) { }
-    }
-    return '';
-  };
+  const getOwnerId = () => getValidOwnerProfile()?.id || '';
 
   const fetchData = async () => {
     setLoading(true);
     setError(null);
     try {
       const ownerId = getOwnerId();
+      if (!ownerId) {
+        clearOwnerAuthAndRedirect();
+        return;
+      }
       // Fetch turfs owned by this owner
-      const turfsRes = await fetch('http://localhost:5000/api/turfs', { headers: getAuthHeaders() });
+      const turfsRes = await fetch(`http://localhost:5000/api/turfs?ownerId=${ownerId}`, { headers: getAuthHeaders() });
       if (turfsRes.ok) {
-        const allTurfs: Turf[] = await turfsRes.json();
-        // Filter turfs for this owner if endpoint returns all
-        const myTurfs = allTurfs.filter((t: any) => t.ownerId === ownerId || !ownerId);
-        setTurfs(myTurfs.length > 0 ? myTurfs : allTurfs);
+        const myTurfs: Turf[] = await turfsRes.json();
+        setTurfs(myTurfs);
       }
 
       // Fetch owner tournaments
       const tourRes = await fetch('http://localhost:5000/api/tournaments/owner', { headers: getAuthHeaders() });
+      if (tourRes.status === 401 || tourRes.status === 403) {
+        clearOwnerAuthAndRedirect();
+        return;
+      }
       if (tourRes.ok) {
         const data = await tourRes.json();
         setTournaments(data);

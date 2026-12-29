@@ -51,7 +51,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     if (adminProfileStr) {
       try {
         const profile = JSON.parse(adminProfileStr);
-        return profile.role || "OWNER";
+        return String(profile.role || "OWNER").toUpperCase();
       } catch { }
     }
     return 'UNKNOWN';
@@ -100,6 +100,10 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             const bRes = await fetch(`http://localhost:5000/api/bookings/turf/${turf.id}`, {
               headers: getAuthHeaders()
             });
+            if (bRes.status === 401 || bRes.status === 403) {
+              onLogout();
+              return;
+            }
             if (bRes.ok) {
               const turfBookings = await bRes.json();
               

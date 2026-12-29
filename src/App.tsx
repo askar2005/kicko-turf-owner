@@ -5,18 +5,11 @@ import AdminDashboard from "./components/AdminDashboard";
 import QRScanner from "./components/QRScanner";
 import Settings from "./components/Settings";
 import TurfSlotManager from "./components/TurfSlotManager";
+import { clearOwnerAuth, getValidOwnerProfile } from "./lib/auth";
 
 function useAdminAuth() {
   const [isAuthed, setIsAuthed] = useState<boolean>(() => {
-    if (localStorage.getItem("kicko_admin_authed") !== "true") return false;
-    const profileStr = localStorage.getItem("kicko_admin_profile");
-    if (!profileStr) return false;
-    try {
-      const profile = JSON.parse(profileStr);
-      return !!(profile && profile.token);
-    } catch {
-      return false;
-    }
+    return !!getValidOwnerProfile();
   });
   return { isAuthed, setIsAuthed };
 }
@@ -53,8 +46,7 @@ function AdminPage() {
   }, [isAuthed, nav]);
 
   const onLogout = () => {
-    localStorage.removeItem("kicko_admin_authed");
-    localStorage.removeItem("kicko_admin_profile");
+    clearOwnerAuth();
     setIsAuthed(false);
     nav("/login", { replace: true });
   };
