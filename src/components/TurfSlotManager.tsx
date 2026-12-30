@@ -12,6 +12,7 @@ import {
 import { ANT_TURF_ID, apiUrl, BRAND_NAME, isAllowedTurfId } from '../lib/turfConfig';
 import { getIstDateString } from '../lib/istTime';
 import HomepageAppearanceSection from './HomepageAppearanceSection';
+import TurfGalleryManager from './TurfGalleryManager';
 
 const SLOT_TIMES = [
   '06:00 - 07:00',
@@ -536,6 +537,25 @@ export default function TurfSlotManager() {
                       ...prev,
                       turfCardImageUrl: nextUrl,
                       turfCardUpdatedAt: nextUpdatedAt,
+                    }
+                  : prev
+              );
+            }}
+          />
+        )}
+
+        {turfId && (
+          <TurfGalleryManager
+            turfId={turfId}
+            initialImages={turf?.images || null}
+            updatedAt={turf?.updatedAt || null}
+            onUpdated={(nextImages, nextUpdatedAt) => {
+              setTurf((prev: any) =>
+                prev
+                  ? {
+                      ...prev,
+                      images: JSON.stringify(nextImages),
+                      updatedAt: nextUpdatedAt || prev.updatedAt,
                     }
                   : prev
               );
