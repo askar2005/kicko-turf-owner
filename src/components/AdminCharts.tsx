@@ -1,5 +1,5 @@
 import { Activity, IndianRupee } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getIstDateDaysAgo, normalizeBookingDateIst } from "../lib/istTime";
 import {
   LineChart,
@@ -19,6 +19,11 @@ interface AdminChartsProps {
 }
 
 export default function AdminCharts({ bookings }: AdminChartsProps) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Build real admissions data grouped by day of week (last 7 days)
   const admissionsData = useMemo(() => {
@@ -95,8 +100,9 @@ export default function AdminCharts({ bookings }: AdminChartsProps) {
           </div>
         </div>
 
-        <div className="h-[250px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
+        <div className="h-[250px] min-h-[250px] w-full min-w-0">
+          {mounted && (
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={250}>
             <LineChart data={admissionsData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
               <XAxis
@@ -127,6 +133,7 @@ export default function AdminCharts({ bookings }: AdminChartsProps) {
               />
             </LineChart>
           </ResponsiveContainer>
+          )}
         </div>
       </div>
 
@@ -142,8 +149,9 @@ export default function AdminCharts({ bookings }: AdminChartsProps) {
           </div>
         </div>
 
-        <div className="h-[300px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
+        <div className="h-[300px] min-h-[300px] w-full min-w-0">
+          {mounted && (
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={300}>
             <BarChart data={revenueData} margin={{ top: 20, right: 10, left: -10, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="transparent" />
               <XAxis
@@ -187,6 +195,7 @@ export default function AdminCharts({ bookings }: AdminChartsProps) {
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+          )}
         </div>
       </div>
 

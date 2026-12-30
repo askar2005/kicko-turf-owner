@@ -3,7 +3,9 @@ const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 const isDev = import.meta.env.DEV;
 const isLocalPage = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
-const API_BASE_URL = (configuredApiUrl || (isDev || isLocalPage ? LOCAL_API_BASE_URL : '')).replace(/\/$/, '');
+const API_BASE_URL = (configuredApiUrl || (isDev || isLocalPage ? LOCAL_API_BASE_URL : ''))
+  .replace(/\/api\/?$/i, '')
+  .replace(/\/$/, '');
 const LOCAL_API_URLS = ['http://localhost:5000', 'http://127.0.0.1:5000'];
 
 const isLocalApiRequest = (url: string) => LOCAL_API_URLS.some((localUrl) => url.startsWith(localUrl));

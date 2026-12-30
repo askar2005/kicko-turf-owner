@@ -1,5 +1,6 @@
 export const BRAND_NAME = import.meta.env.VITE_BRAND_NAME?.trim() || 'ANT Turf';
-export const ANT_TURF_ID = import.meta.env.VITE_TURF_ID?.trim() || '';
+export const ANT_TURF_ID =
+  import.meta.env.VITE_TURF_ID?.trim() || import.meta.env.VITE_ANT_TURF_ID?.trim() || '';
 
 const isLocalhost =
   typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
@@ -7,7 +8,9 @@ const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 
 export const API_BASE_URL = (
   configuredApiUrl || (import.meta.env.DEV || isLocalhost ? 'http://localhost:5000' : '')
-).replace(/\/$/, '');
+)
+  .replace(/\/api\/?$/i, '')
+  .replace(/\/$/, '');
 
 export const isTurfConfigured = Boolean(ANT_TURF_ID);
 
