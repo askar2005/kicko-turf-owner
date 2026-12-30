@@ -1,5 +1,6 @@
 import { Activity, IndianRupee } from "lucide-react";
 import { useMemo } from "react";
+import { getIstDateDaysAgo, normalizeBookingDateIst } from "../lib/istTime";
 import {
   LineChart,
   Line,
@@ -25,27 +26,22 @@ export default function AdminCharts({ bookings }: AdminChartsProps) {
     const counts: { [key: string]: number } = {};
     const orderedDays: string[] = [];
 
-    // Build last 7 days
+    // Build last 7 days in Asia/Kolkata (+05:30)
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dayName = dayNames[d.getDay()];
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = getIstDateDaysAgo(i);
       counts[dateStr] = 0;
       orderedDays.push(dateStr);
     }
 
     bookings.forEach(b => {
-      try {
-        const bDate = new Date(b.date).toISOString().split('T')[0];
-        if (counts[bDate] !== undefined) {
-          counts[bDate]++;
-        }
-      } catch {}
+      const bDate = normalizeBookingDateIst(b.date);
+      if (counts[bDate] !== undefined) {
+        counts[bDate]++;
+      }
     });
 
     return orderedDays.map(dateStr => {
-      const d = new Date(dateStr);
+      const d = new Date(`${dateStr}T00:00:00+05:30`);
       return {
         day: dayNames[d.getDay()],
         admissions: counts[dateStr],

@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Tag, Calendar, Plus, CheckCircle, XCircle, Trash2, Edit3, Power, AlertCircle } from 'lucide-react';
 import { clearOwnerAuthAndRedirect, getOwnerAuthHeaders, getValidOwnerProfile } from '../lib/auth';
+import { ANT_TURF_ID, apiUrl, BRAND_NAME } from '../lib/turfConfig';
+import { getIstDateString } from '../lib/istTime';
 
 interface Turf {
   id: string;
@@ -45,22 +47,27 @@ export default function BogoOfferManager() {
       return;
     }
 
+    if (!ANT_TURF_ID) {
+      setTurfs([]);
+      setOffers([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
-      // 1. Fetch Owner's Turfs
-      const turfsRes = await fetch(`http://localhost:5000/api/turfs?ownerId=${ownerId}`, {
+      // 1. Fetch ANT Turf
+      const turfsRes = await fetch(apiUrl(`/api/turfs/${encodeURIComponent(ANT_TURF_ID)}`), {
         headers: getAuthHeaders()
       });
       if (turfsRes.ok) {
-        const turfsData = await turfsRes.json();
-        setTurfs(turfsData);
-        if (turfsData.length > 0 && !selectedTurfId) {
-          setSelectedTurfId(turfsData[0].id);
-        }
+        const turfData = await turfsRes.json();
+        setTurfs([turfData]);
+        setSelectedTurfId(turfData.id);
       }
 
-      // 2. Fetch Owner's BOGO Offers
-      const offersRes = await fetch(`http://localhost:5000/api/bogo-offers/owner`, {
+      // 2. Fetch ANT Turf BOGO Offers
+      const offersRes = await fetch(apiUrl(`/api/bogo-offers/owner?turfId=${encodeURIComponent(ANT_TURF_ID)}`), {
         headers: getAuthHeaders()
       });
       if (offersRes.status === 401 || offersRes.status === 403) {
@@ -224,19 +231,15 @@ export default function BogoOfferManager() {
         <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">Create Buy 1 Get 1 Offer</h3>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Turf Selection */}
+          {/* Turf Venue (Fixed to ANT Turf) */}
           <div>
-            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1">Select Turf</label>
-            <select
-              value={selectedTurfId}
-              onChange={(e) => setSelectedTurfId(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-amber-200 shadow-sm"
-              required
-            >
-              {turfs.map(t => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
+            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1">Venue</label>
+            <input
+              type="text"
+              value={turfs[0]?.name || BRAND_NAME}
+              disabled
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-700 shadow-sm cursor-not-allowed"
+            />
           </div>
 
           {/* Offer Type */}
@@ -257,7 +260,7 @@ export default function BogoOfferManager() {
               type="date"
               value={offerDate}
               onChange={(e) => setOfferDate(e.target.value)}
-              min={new Date().toISOString().split('T')[0]}
+              min={getIstDateString()}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-amber-200 shadow-sm"
               required
             />

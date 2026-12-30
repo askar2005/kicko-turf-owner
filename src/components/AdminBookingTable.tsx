@@ -21,7 +21,7 @@ export default function AdminBookingTable({ bookings }: { bookings: Booking[] })
       <div className="flex justify-between mb-4">
         <h3 className="text-lg font-semibold">Bookings</h3>
         <input
-          placeholder="Search turf / user"
+          placeholder="Search user or booking..."
           className="border px-3 py-2 rounded-lg"
           onChange={(e) => setSearch(e.target.value)}
         />

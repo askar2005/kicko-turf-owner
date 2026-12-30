@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { clearOwnerAuth, getValidOwnerProfile } from "../lib/auth";
+import { apiUrl, BRAND_NAME } from "../lib/turfConfig";
 
 interface AdminProfile {
   id: string;
   name: string;
   email: string;
   mobile: string;
+  role?: string;
   token?: string;
 }
 
@@ -14,16 +17,12 @@ interface LoginProps {
 }
 
 export default function Login({ onAdminLoginSuccess }: LoginProps) {
-  const [isLogin, setIsLogin] = useState(true);
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [otpStep, setOtpStep] = useState(false);
-  const [otp, setOtp] = useState(["", "", "", ""]);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
 
   // Forgot password states
@@ -37,82 +36,51 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
     }
   }, []);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (loading) return;
     setError(null);
+
     if (!email.trim() || !password.trim()) {
-      setError("Please fill all details");
-      return;
-    }
-    if (!isLogin && (!name.trim() || !mobile.trim())) {
-      setError("Please fill all details");
+      setError("Please enter your email and password.");
       return;
     }
 
     try {
       setLoading(true);
 
-      if (isLogin) {
-        // Standard Login
-        const res = await fetch("http://localhost:5000/api/auth/owner/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Authentication failed");
-        onAdminLoginSuccess(data);
-      } else {
-        // Registration - Send OTP
-        const res = await fetch("http://localhost:5000/api/auth/send-otp", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, name })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to send OTP");
-        setDevOtpHint(data.devOtp ? String(data.devOtp) : null);
-        setOtpStep(true);
+      const res = await fetch(apiUrl("/api/auth/owner/login"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password })
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 400) {
+          throw new Error("Invalid email or password.");
+        }
+        if (res.status === 403) {
+          throw new Error(`This account is not authorized to manage ${BRAND_NAME}.`);
+        }
+        throw new Error(data.error || "Unable to connect to the server. Please try again.");
       }
+
+      if (String(data.role || '').toLowerCase() !== 'owner') {
+        throw new Error(`This account is not authorized to manage ${BRAND_NAME}.`);
+      }
+
+      onAdminLoginSuccess(data);
     } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    setError(null);
-    try {
-      setLoading(true);
-      const enteredOtp = otp.join('');
-
-      // 1. Verify OTP
-      const verifyRes = await fetch("http://localhost:5000/api/auth/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, otp: enteredOtp })
-      });
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok) throw new Error(verifyData.error || "Invalid OTP");
-
-      // 2. Register Owner
-      const regRes = await fetch("http://localhost:5000/api/auth/owner/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, phone: mobile, password })
-      });
-      const regData = await regRes.json();
-      if (!regRes.ok) throw new Error(regData.error || "Registration failed");
-
-      onAdminLoginSuccess(regData);
-    } catch (err: any) {
-      setError(err.message);
+      console.error("[Owner Login] Error:", err);
+      setError(err?.message || "Unable to connect to the server. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleSendForgotOtp = async () => {
+    if (loading) return;
     setError(null);
     if (!email.trim()) {
       setError("Please enter your email");
@@ -120,23 +88,25 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
     }
     try {
       setLoading(true);
-      const res = await fetch("http://localhost:5000/api/auth/forgot-password/send-otp", {
+      const res = await fetch(apiUrl("/api/auth/forgot-password/send-otp"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, role: "owner" })
+        body: JSON.stringify({ email: email.trim(), role: "owner" })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to send OTP");
       setDevOtpHint(data.devOtp ? String(data.devOtp) : null);
       setForgotStep("reset");
     } catch (err: any) {
-      setError(err.message);
+      console.error("[Owner Forgot OTP] Error:", err);
+      setError(err?.message || "Unable to connect to the server. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleResetPassword = async () => {
+    if (loading) return;
     setError(null);
     const enteredOtp = forgotOtp.join('');
     if (enteredOtp.length < 4 || !newPassword.trim()) {
@@ -145,21 +115,22 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
     }
     try {
       setLoading(true);
-      const res = await fetch("http://localhost:5000/api/auth/forgot-password/reset", {
+      const res = await fetch(apiUrl("/api/auth/forgot-password/reset"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, otp: enteredOtp, newPassword, role: "owner" })
+        body: JSON.stringify({ email: email.trim(), otp: enteredOtp, newPassword, role: "owner" })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to reset password");
 
-      // Success
       setForgotStep("none");
-      setIsLogin(true);
       setPassword("");
-      setError("Password reset successfully. Please login.");
+      setForgotOtp(["", "", "", ""]);
+      setNewPassword("");
+      setError("Password reset successfully. Please sign in.");
     } catch (err: any) {
-      setError(err.message);
+      console.error("[Owner Reset Password] Error:", err);
+      setError(err?.message || "Unable to connect to the server. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -173,12 +144,12 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
             <div className="h-8 w-8 rounded-xl bg-teal-400/80" />
           </div>
           <h1 className="text-3xl font-serif text-slate-800 tracking-tight">
-            {forgotStep !== 'none' ? "Reset Password" : `Turf Owner ${isLogin ? "Login" : "Register"}`}
+            {forgotStep !== 'none' ? "Reset Password" : `${BRAND_NAME} Owner Login`}
           </h1>
           <p className="text-slate-500 text-sm">
             {forgotStep === 'email' ? "Enter your email to receive a reset code" :
               forgotStep === 'reset' ? "Enter the verification code and new password" :
-                "Enter your credentials to access the workspace"}
+                `Sign in to access ${BRAND_NAME} Workspace`}
           </p>
         </div>
 
@@ -196,6 +167,7 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
             </div>
             {error && <p className="text-rose-500 text-sm mt-1 ml-1 font-medium">{error}</p>}
             <button
+              type="button"
               className="mt-6 w-full rounded-full bg-teal-500 hover:bg-teal-600 text-white font-medium py-3.5 transition-all shadow-md hover:shadow-lg disabled:opacity-60"
               onClick={handleSendForgotOtp}
               disabled={loading}
@@ -203,7 +175,7 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
               {loading ? "Sending..." : "Send Reset Code"}
             </button>
             <p className="text-sm text-center text-slate-500 mt-4 cursor-pointer hover:underline" onClick={() => setForgotStep('none')}>
-              Back to Login
+              Back to Sign In
             </p>
           </div>
         ) : forgotStep === 'reset' ? (
@@ -254,6 +226,7 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
             </div>
             {error && <p className="text-rose-500 text-sm mt-1 ml-1 font-medium">{error}</p>}
             <button
+              type="button"
               className="mt-6 w-full rounded-full bg-teal-500 hover:bg-teal-600 text-white font-medium py-3.5 transition-all shadow-md hover:shadow-lg disabled:opacity-60"
               onClick={handleResetPassword}
               disabled={loading || forgotOtp.some(d => !d)}
@@ -264,107 +237,49 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
               Back
             </p>
           </div>
-        ) : otpStep ? (
-          <div className="space-y-6 text-center">
-            <p className="text-slate-600 text-sm font-medium">
-              We've sent a 4-digit verification code to <span className="font-bold">{email}</span>.
-            </p>
-            {devOtpHint && (
-              <p className="text-xs text-teal-700 bg-teal-50 border border-teal-200 rounded-xl px-3 py-2 font-medium">
-                Dev Mode OTP: <span className="font-bold tracking-widest">{devOtpHint}</span>
-              </p>
-            )}
-            <div className="flex justify-center gap-3">
-              {otp.map((digit, idx) => (
-                <input
-                  key={idx}
-                  id={`otp-${idx}`}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={1}
-                  className="w-12 h-14 rounded-2xl bg-white border border-slate-200 text-slate-800 text-2xl font-bold text-center outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-100 transition-all shadow-sm"
-                  value={digit}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.length > 1) return;
-                    const newOtp = [...otp];
-                    newOtp[idx] = val;
-                    setOtp(newOtp);
-                    if (val && idx < 3) document.getElementById(`otp-${idx + 1}`)?.focus();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Backspace' && !otp[idx] && idx > 0) {
-                      document.getElementById(`otp-${idx - 1}`)?.focus();
-                    }
-                  }}
-                />
-              ))}
-            </div>
-            {error && <p className="text-rose-500 text-sm mt-1 font-medium">{error}</p>}
-            <button
-              className="mt-4 w-full rounded-full bg-teal-500 hover:bg-teal-600 text-white font-medium py-3.5 transition-all shadow-md hover:shadow-lg disabled:opacity-60"
-              onClick={handleVerifyOtp}
-              disabled={loading || otp.some(d => !d)}
-            >
-              {loading ? "Verifying..." : "Verify & Complete Registration"}
-            </button>
-            <p className="text-sm text-center text-slate-500 cursor-pointer hover:underline mt-4" onClick={() => setOtpStep(false)}>
-              Back to Registration
-            </p>
-          </div>
         ) : (
-          <div className="space-y-5">
-            {!isLogin && (
-              <div>
-                <label className="text-sm font-medium text-slate-700 block mb-1.5 ml-1">Owner Name</label>
-                <input
-                  className="w-full rounded-2xl bg-white border border-slate-200 text-slate-800 px-4 py-3.5 outline-none focus:ring-2 focus:ring-rose-200 transition-all shadow-sm"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter owner name"
-                />
-              </div>
-            )}
-
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="text-sm font-medium text-slate-700 block mb-1.5 ml-1">Email ID</label>
+              <label className="text-sm font-medium text-slate-700 block mb-1.5 ml-1">Owner Email / Login ID</label>
               <input
                 className="w-full rounded-2xl bg-white border border-slate-200 text-slate-800 px-4 py-3.5 outline-none focus:ring-2 focus:ring-rose-200 transition-all shadow-sm"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="owner@email.com"
                 type="email"
+                autoComplete="username"
               />
             </div>
-
-            {!isLogin && (
-              <div>
-                <label className="text-sm font-medium text-slate-700 block mb-1.5 ml-1">Phone</label>
-                <input
-                  className="w-full rounded-2xl bg-white border border-slate-200 text-slate-800 px-4 py-3.5 outline-none focus:ring-2 focus:ring-rose-200 transition-all shadow-sm"
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder="Phone number"
-                />
-              </div>
-            )}
 
             <div>
               <div className="flex justify-between mb-1.5">
                 <label className="text-sm font-medium text-slate-700 ml-1">Password</label>
-                {isLogin && (
-                  <button type="button" onClick={() => setForgotStep('email')} className="text-xs text-teal-600 font-medium hover:underline">
-                    Forgot Password?
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => { setError(null); setForgotStep('email'); }}
+                  className="text-xs text-teal-600 font-medium hover:underline"
+                >
+                  Forgot Password?
+                </button>
               </div>
-              <input
-                className="w-full rounded-2xl bg-white border border-slate-200 text-slate-800 px-4 py-3.5 outline-none focus:ring-2 focus:ring-rose-200 transition-all shadow-sm"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-                type="password"
-              />
+              <div className="relative">
+                <input
+                  className="w-full rounded-2xl bg-white border border-slate-200 text-slate-800 px-4 py-3.5 pr-12 outline-none focus:ring-2 focus:ring-rose-200 transition-all shadow-sm"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                </button>
+              </div>
             </div>
 
             {error && (
@@ -374,17 +289,13 @@ export default function Login({ onAdminLoginSuccess }: LoginProps) {
             )}
 
             <button
+              type="submit"
               className="mt-6 w-full rounded-full bg-teal-500 hover:bg-teal-600 text-white font-medium py-3.5 transition-all shadow-md hover:shadow-lg disabled:opacity-60"
-              onClick={handleSubmit}
               disabled={loading}
             >
-              {loading ? "Processing..." : isLogin ? "Login" : "Register"}
+              {loading ? "Signing in..." : "Sign In"}
             </button>
-
-            <p className="text-sm text-center text-slate-500 mt-4 cursor-pointer hover:underline" onClick={() => { setIsLogin(!isLogin); setOtpStep(false); setError(null); }}>
-              {isLogin ? "Don't have an account? Register" : "Already have an account? Login"}
-            </p>
-          </div>
+          </form>
         )}
       </div>
     </div>

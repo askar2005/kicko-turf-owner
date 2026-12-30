@@ -37,7 +37,8 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
 
   const filteredRows = rows.filter(r =>
     r.user.toLowerCase().includes(search.toLowerCase()) ||
-    r.turf.toLowerCase().includes(search.toLowerCase())
+    r.id.toLowerCase().includes(search.toLowerCase()) ||
+    r.slot.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -48,7 +49,7 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by user or turf..."
+            placeholder="Search by user or booking..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 bg-white/50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-200 transition-all shadow-sm"

@@ -5,16 +5,19 @@ import {
   IndianRupee,
   Users,
   Download,
+  AlertCircle,
+  Sliders,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AdminCharts from './AdminCharts';
 import AdminDatabase from './AdminDatabase';
-import AddTurfModal from './AddTurfModal';
 import BogoOfferManager from './BogoOfferManager';
 import TournamentManager from './TournamentManager';
 import SlotDiscountManager from './SlotDiscountManager';
-import { PlusCircle, Camera, Trophy } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { ANT_TURF_ID, apiUrl, BRAND_NAME, getOwnerTurfPath } from '../lib/turfConfig';
+import { getIstDateDaysAgo, getIstDateString, normalizeBookingDateIst } from '../lib/istTime';
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -22,20 +25,20 @@ interface AdminDashboardProps {
 
 export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [search, setSearch] = useState('');
-  const [loadingBookings, setLoadingBookings] = useState(true); // ✅ NEW
-  const [isAddTurfOpen, setIsAddTurfOpen] = useState(false);
+  const [loadingBookings, setLoadingBookings] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const adminProfileStr = localStorage.getItem("kicko_admin_profile");
-  const ownerId = (() => {
+  const ownerProfile = (() => {
     if (adminProfileStr) {
       try {
-        const profile = JSON.parse(adminProfileStr);
-        return profile.id;
+        return JSON.parse(adminProfileStr);
       } catch { }
     }
-    return '';
+    return null;
   })();
+  const ownerId = ownerProfile?.id || '';
 
   const ownerName = (() => {
     if (adminProfileStr) {
@@ -75,63 +78,76 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
       return {};
     };
 
-    const fetchBookings = async () => {
+    const fetchDashboard = async () => {
       if (!ownerId) return;
+      if (!ANT_TURF_ID) {
+        setLoadError(`${BRAND_NAME} is not configured.`);
+        setLoadingBookings(false);
+        return;
+      }
+
+      setLoadError(null);
       try {
-        // Fetch only owner's turfs
-        const res = await fetch(`http://localhost:5000/api/turfs?ownerId=${ownerId}`, {
+        const res = await fetch(apiUrl(`/api/turfs/${encodeURIComponent(ANT_TURF_ID)}`), {
           headers: getAuthHeaders()
         });
-        if (!res.ok) return;
-        const turfs = await res.json();
+        if (!res.ok) {
+          throw new Error(`Unable to connect to the server. Please try again.`);
+        }
+        const turf = await res.json();
 
-        const activeTurfId = localStorage.getItem('kicko_active_turf_id');
-        let displayTurfs = turfs;
-        if (activeTurfId) {
-          displayTurfs = turfs.filter((t: any) => t.id === activeTurfId);
-          if (displayTurfs.length === 0) displayTurfs = turfs;
+        if (turf.ownerId && turf.ownerId !== ownerId) {
+          setOwnerTurfs([]);
+          setBookings([]);
+          const signedInEmail = ownerProfile?.email ? ` (${ownerProfile.email})` : '';
+          setLoadError(`This account${signedInEmail} is not authorized to manage ${BRAND_NAME}. Please sign out and sign in with the authorized ${BRAND_NAME} owner account.`);
+          setLoadingBookings(false);
+          return;
         }
 
-        setOwnerTurfs(displayTurfs);
+        setOwnerTurfs([turf]);
 
         let allBookings: any[] = [];
-        for (const turf of displayTurfs) {
-          try {
-            const bRes = await fetch(`http://localhost:5000/api/bookings/turf/${turf.id}`, {
-              headers: getAuthHeaders()
-            });
-            if (bRes.status === 401 || bRes.status === 403) {
-              onLogout();
-              return;
-            }
-            if (bRes.ok) {
-              const turfBookings = await bRes.json();
-              
-              let slotPricesMap: Record<string, any> = {};
-              try {
-                if (turf.slotPrices) {
-                  slotPricesMap = typeof turf.slotPrices === 'string' ? JSON.parse(turf.slotPrices) : turf.slotPrices;
-                }
-              } catch (e) {}
+        const bRes = await fetch(apiUrl(`/api/bookings/turf/${encodeURIComponent(turf.id)}`), {
+          headers: getAuthHeaders()
+        });
+        if (bRes.status === 401) {
+          onLogout();
+          return;
+        }
+        if (bRes.status === 403) {
+          setLoadError(`This account is not authorized to manage ${BRAND_NAME}.`);
+          setBookings([]);
+          return;
+        }
+        if (!bRes.ok) {
+          throw new Error('Unable to connect to the server. Please try again.');
+        }
 
-              for (const b of turfBookings) {
-                const slotStr = `${b.startTime} - ${b.endTime}`;
-                const priceVal = slotPricesMap[slotStr];
-                const slotPrice = priceVal !== undefined ? parseFloat(String(priceVal)) : (turf.pricePerHour || turf.price || 1200);
+        const turfBookings = await bRes.json();
 
-                allBookings.push({
-                  id: b.id,
-                  date: b.date,
-                  turf: turf.name,
-                  slot: slotStr,
-                  user: b.user?.name || b.userId,
-                  userName: b.user?.name || b.userId,
-                  amount: slotPrice,
-                  status: b.status
-                });
-              }
-            }
-          } catch (e) { }
+        let slotPricesMap: Record<string, any> = {};
+        try {
+          if (turf.slotPrices) {
+            slotPricesMap = typeof turf.slotPrices === 'string' ? JSON.parse(turf.slotPrices) : turf.slotPrices;
+          }
+        } catch (e) {}
+
+        for (const b of turfBookings) {
+          const slotStr = `${b.startTime} - ${b.endTime}`;
+          const priceVal = slotPricesMap[slotStr];
+          const slotPrice = priceVal !== undefined ? parseFloat(String(priceVal)) : (turf.pricePerHour || turf.price || 1200);
+
+          allBookings.push({
+            id: b.id,
+            date: b.date,
+            turf: turf.name || BRAND_NAME,
+            slot: slotStr,
+            user: b.user?.name || b.userId,
+            userName: b.user?.name || b.userId,
+            amount: slotPrice,
+            status: b.status
+          });
         }
 
         allBookings.sort((a, b) => {
@@ -141,48 +157,45 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         });
 
         setBookings(allBookings);
-      } catch (e) {
-        console.error(e);
+      } catch (e: any) {
+        console.error('[AdminDashboard] Error loading dashboard:', e);
+        setLoadError(e?.message || 'Unable to connect to the server. Please try again.');
       } finally {
         setLoadingBookings(false);
       }
     };
-    fetchBookings();
+    fetchDashboard();
   }, []);
 
   const filteredBookings = bookings.filter(
     (b) =>
-      b.turf.toLowerCase().includes(search.toLowerCase()) ||
-      b.user.toLowerCase().includes(search.toLowerCase())
+      String(b.user || '').toLowerCase().includes(search.toLowerCase()) ||
+      String(b.id || '').toLowerCase().includes(search.toLowerCase()) ||
+      String(b.slot || '').toLowerCase().includes(search.toLowerCase()) ||
+      String(b.date || '').toLowerCase().includes(search.toLowerCase())
   );
 
-  // Calculate stats
-  const todayStr = new Date().toISOString().split('T')[0];
-  const lastWeekDate = new Date();
-  lastWeekDate.setDate(lastWeekDate.getDate() - 7);
+  // Calculate stats in Asia/Kolkata (+05:30)
+  const todayStr = getIstDateString();
+  const sevenDaysAgoStr = getIstDateDaysAgo(7);
 
   let todayBookingsCount = 0;
   let todayRevenue = 0;
   let lastWeekBookingsCount = 0;
 
   bookings.forEach(b => {
-    // Basic check (assuming b.date is YYYY-MM-DD or similar sortable/comparable format, or matches todayStr exactly)
-    // For precision, we parse it:
-    try {
-      const bDateStr = new Date(b.date).toISOString().split('T')[0];
-      if (bDateStr === todayStr) {
-        todayBookingsCount++;
-        todayRevenue += Number(b.amount) || 0;
-      }
-      const bDateObj = new Date(b.date);
-      if (bDateObj >= lastWeekDate && bDateObj <= new Date()) {
-        lastWeekBookingsCount++;
-      }
-    } catch (e) {
-      // fallback if date parsing fails
-      if (b.date === todayStr) todayBookingsCount++;
+    const bDateStr = normalizeBookingDateIst(b.date);
+    if (bDateStr === todayStr) {
+      todayBookingsCount++;
+      todayRevenue += Number(b.amount) || 0;
+    }
+    if (bDateStr >= sevenDaysAgoStr && bDateStr <= todayStr) {
+      lastWeekBookingsCount++;
     }
   });
+
+  const activeTurf = ownerTurfs[0];
+  const manageTurfPath = getOwnerTurfPath();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-rose-50 via-teal-50 to-indigo-50 font-sans">
@@ -195,10 +208,10 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             </div>
             <div>
               <h1 className="text-xl font-serif font-bold text-slate-800 leading-tight">
-                Kicko Workspace
+                {BRAND_NAME} Workspace
               </h1>
               <p className="text-[11px] text-slate-500 uppercase tracking-wider font-medium">
-                {localStorage.getItem('kicko_active_turf_id') && ownerTurfs.length === 1 ? ownerTurfs[0].name : "Turf Manager"}
+                {BRAND_NAME} Manager
               </p>
             </div>
           </div>
@@ -233,36 +246,49 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        {loadError && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl p-4 flex items-center gap-3 text-sm font-medium">
+            <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
+            <span>{loadError}</span>
+          </div>
+        )}
+
         {/* TOP STATS */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
-          <StatCard title="My Turfs" value={ownerTurfs.length.toString()} icon={<BarChart3 className="w-6 h-6" />} color="emerald" />
-          <StatCard title="Today Bookings" value={todayBookingsCount.toString()} icon={<CalendarDays className="w-6 h-6" />} color="blue" />
-          <StatCard title="Today Revenue" value={`₹${todayRevenue.toLocaleString()}`} icon={<IndianRupee className="w-6 h-6" />} color="rose" />
-          <StatCard title="7-Day Bookings" value={lastWeekBookingsCount.toString()} icon={<Users className="w-6 h-6" />} color="amber" />
+          <StatCard
+            title="MY TURF"
+            value={BRAND_NAME}
+            subtitle={activeTurf?.status}
+            icon={<BarChart3 className="w-6 h-6" />}
+            color="emerald"
+            onClick={() => activeTurf && navigate(manageTurfPath)}
+          />
+          <StatCard title="Today Bookings" value={loadingBookings ? '—' : loadError ? '!' : todayBookingsCount.toString()} icon={<CalendarDays className="w-6 h-6" />} color="blue" />
+          <StatCard title="Today Revenue" value={loadingBookings ? '—' : loadError ? '!' : `₹${todayRevenue.toLocaleString()}`} icon={<IndianRupee className="w-6 h-6" />} color="rose" />
+          <StatCard title="7-Day Bookings" value={loadingBookings ? '—' : loadError ? '!' : lastWeekBookingsCount.toString()} icon={<Users className="w-6 h-6" />} color="amber" />
 
-          {/* ADD TURF CARD BUTTON (Only show if 0 turfs) */}
-          {ownerTurfs.length === 0 && (
-            <button
-              onClick={() => setIsAddTurfOpen(true)}
-              className="group relative overflow-hidden bg-teal-500 text-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] p-6 flex flex-col justify-between hover:bg-teal-600 transition-all text-left border border-teal-400/50 hover:-translate-y-1"
-            >
-              <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none transition-transform group-hover:scale-110" />
-              <div className="p-3 bg-white/20 text-white w-fit rounded-2xl mb-4 backdrop-blur-sm shadow-sm">
-                <PlusCircle className="w-6 h-6" />
-              </div>
-              <div className="relative z-10">
-                <p className="text-xs text-teal-100 font-medium uppercase tracking-wider mb-1">Quick Action</p>
-                <p className="text-xl font-serif font-bold">Add Turf</p>
-              </div>
-            </button>
-          )}
+          {/* MANAGE ANT TURF QUICK ACTION */}
+          <button
+            onClick={() => navigate(manageTurfPath)}
+            disabled={!activeTurf}
+            className="group relative overflow-hidden bg-teal-500 text-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] p-6 flex flex-col justify-between hover:bg-teal-600 transition-all text-left border border-teal-400/50 hover:-translate-y-1 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none transition-transform group-hover:scale-110" />
+            <div className="p-3 bg-white/20 text-white w-fit rounded-2xl mb-4 backdrop-blur-sm shadow-sm">
+              <Sliders className="w-6 h-6" />
+            </div>
+            <div className="relative z-10">
+              <p className="text-xs text-teal-100 font-medium uppercase tracking-wider mb-1">Quick Action</p>
+              <p className="text-xl font-serif font-bold">Manage {BRAND_NAME}</p>
+            </div>
+          </button>
         </div>
 
-        {/* OWNER WELCOME & TURF DETAILS (If they have a turf) */}
+        {/* OWNER WELCOME & TURF DETAILS */}
         {ownerTurfs.length > 0 && (
           <div className="bg-white/80 backdrop-blur-md rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/60 p-6 md:p-8 animate-fade-in">
             <h2 className="text-3xl font-serif text-slate-800 font-bold mb-2">Welcome back, {ownerName}! 👋</h2>
-            <p className="text-slate-500 mb-6 font-medium">Here's a quick look at your active turfs on Kicko.</p>
+            <p className="text-slate-500 mb-6 font-medium">Here's a quick look at {BRAND_NAME}.</p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {ownerTurfs.map(turf => (
@@ -316,7 +342,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             </div>
 
             <input
-              placeholder="Search turf or user..."
+              placeholder="Search user or booking..."
               className="w-full sm:w-auto border border-slate-200 bg-white/50 px-4 py-2.5 rounded-2xl text-sm focus:ring-2 focus:ring-teal-200 outline-none transition-all shadow-sm"
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -380,12 +406,19 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             <div className="mt-6 flex justify-end">
               <button
                 onClick={() => {
-                  const csv =
-                    'Date,Turf,Slot,User,Amount\n25 Jan,Green Field Arena,07-08,Askar,800';
-                  const blob = new Blob([csv]);
+                  const escapeCsv = (val: unknown) => {
+                    const str = String(val ?? '');
+                    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+                  };
+                  const header = 'Booking ID,Date,Turf,Slot,User,Amount,Status';
+                  const rows = filteredBookings.map((b) =>
+                    [b.id, b.date, BRAND_NAME, b.slot, b.user, b.amount, b.status].map(escapeCsv).join(',')
+                  );
+                  const csv = [header, ...rows].join('\n');
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
                   const a = document.createElement('a');
                   a.href = URL.createObjectURL(blob);
-                  a.download = 'today-bookings.csv';
+                  a.download = `ANT-Turf-Bookings-${todayStr}.csv`;
                   a.click();
                 }}
                 className="flex items-center gap-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-800 px-5 py-2.5 rounded-full text-sm font-medium transition-all shadow-sm"
@@ -410,7 +443,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         <div className="bg-transparent mb-6">
           <div className="mb-4">
             <h2 className="text-xl font-serif font-bold text-slate-800">Turf Analytics</h2>
-            <p className="text-sm text-slate-500">Real-time booking and revenue trends for your turfs.</p>
+            <p className="text-sm text-slate-500">Real-time booking and revenue trends for {BRAND_NAME}.</p>
           </div>
           <AdminCharts bookings={bookings} />
         </div>
@@ -419,16 +452,11 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         <div className="bg-white/80 backdrop-blur-md rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/60 p-6 md:p-8">
           <div className="mb-6">
             <h2 className="text-xl font-serif font-bold text-slate-800">Database Records</h2>
-            <p className="text-sm text-slate-500">Comprehensive view of all customer transactions and reservations.</p>
+            <p className="text-sm text-slate-500">Comprehensive view of all {BRAND_NAME} transactions and reservations.</p>
           </div>
           <AdminDatabase bookings={bookings} />
         </div>
       </main>
-
-      <AddTurfModal
-        isOpen={isAddTurfOpen}
-        onClose={() => setIsAddTurfOpen(false)}
-      />
     </div>
   );
 }
@@ -436,13 +464,17 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
 function StatCard({
   title,
   value,
+  subtitle,
   icon,
   color,
+  onClick,
 }: {
   title: string;
   value: string;
+  subtitle?: string;
   icon: JSX.Element;
   color: 'emerald' | 'blue' | 'rose' | 'amber';
+  onClick?: () => void;
 }) {
   const colors = {
     emerald: 'bg-emerald-50 text-emerald-500',
@@ -452,9 +484,19 @@ function StatCard({
   };
 
   return (
-    <div className="bg-white/80 backdrop-blur-md rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/60 p-6 flex flex-col justify-between hover:-translate-y-1 transition-transform cursor-default">
-      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 ${colors[color]}`}>
-        {icon}
+    <div
+      onClick={onClick}
+      className={`bg-white/80 backdrop-blur-md rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/60 p-6 flex flex-col justify-between hover:-translate-y-1 transition-transform ${onClick ? 'cursor-pointer' : 'cursor-default'}`}
+    >
+      <div className="flex items-start justify-between mb-4">
+        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${colors[color]}`}>
+          {icon}
+        </div>
+        {subtitle && (
+          <span className="bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-full text-[10px] font-bold border border-emerald-100 uppercase">
+            {subtitle}
+          </span>
+        )}
       </div>
       <div>
         <p className="text-xs text-slate-500 font-medium uppercase tracking-wider mb-1">{title}</p>

@@ -9,6 +9,8 @@ import {
   Shield,
   Unlock,
 } from 'lucide-react';
+import { ANT_TURF_ID, apiUrl, BRAND_NAME, isAllowedTurfId } from '../lib/turfConfig';
+import { getIstDateString } from '../lib/istTime';
 
 const SLOT_TIMES = [
   '06:00 - 07:00',
@@ -32,18 +34,6 @@ const SLOT_TIMES = [
 ];
 
 const normalizeSlotLabel = (slot: string) => slot.replace(/\s*[-\u2013\u2014]\s*/, ' - ').trim();
-
-const getLocalDateString = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
-
-const apiUrl = (path: string) => `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
 const isFetchNetworkError = (error: unknown) =>
   error instanceof TypeError || (error instanceof Error && error.message.toLowerCase().includes('failed to fetch'));
@@ -98,7 +88,7 @@ const safeSlotStates = (value: unknown): Array<{ slot: string; state: string; re
         state: String(item?.state || '').toUpperCase(),
         releaseAt: item?.releaseAt ? String(item.releaseAt).trim() : undefined,
       }))
-      .filter((item) => item.slot && ['OPEN', 'BOOKED', 'OWNER_BOOKED', 'BLOCKED'].includes(item.state));
+      .filter((item) => item.slot && ['OPEN', 'BOOKED', 'OWNER_BOOKED', 'BLOCKED', 'EXPIRED', 'STARTED'].includes(item.state));
   } catch {
     return [];
   }
@@ -113,7 +103,7 @@ export default function TurfSlotManager() {
   const navigate = useNavigate();
   const { turfId } = useParams<{ turfId: string }>();
 
-  const today = getLocalDateString();
+  const today = getIstDateString();
   const [selectedDate, setSelectedDate] = useState(today);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -209,8 +199,12 @@ export default function TurfSlotManager() {
   };
 
   useEffect(() => {
+    if (ANT_TURF_ID && turfId && !isAllowedTurfId(turfId)) {
+      navigate(`/admin/turf/${ANT_TURF_ID}`, { replace: true });
+      return;
+    }
     fetchData();
-  }, [turfId, selectedDate]);
+  }, [turfId, selectedDate, navigate]);
 
   const approvedSlots = availability.activeSlots.length > 0 ? availability.activeSlots : SLOT_TIMES;
   const slotStateMap = new Map(
@@ -350,7 +344,7 @@ export default function TurfSlotManager() {
   const openCount = approvedSlots.filter((slot) => {
     const normalized = normalizeSlotLabel(slot);
     const state = slotStateMap.get(normalized)?.state;
-    return state !== 'BLOCKED' && state !== 'BOOKED' && state !== 'OWNER_BOOKED';
+    return state !== 'BLOCKED' && state !== 'BOOKED' && state !== 'OWNER_BOOKED' && state !== 'EXPIRED' && state !== 'STARTED';
   }).length;
 
   return (
@@ -373,7 +367,7 @@ export default function TurfSlotManager() {
                 Seat control
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-slate-900">
-                {turf?.name || 'Turf slot manager'}
+                {turf?.name || BRAND_NAME}
               </h1>
               <p className="text-slate-500 mt-2 max-w-2xl">
                 Tap a slot to mark it booked for an offline reservation. That hold will automatically reopen after the slot ends.
@@ -408,7 +402,8 @@ export default function TurfSlotManager() {
               <input
                 type="date"
                 value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
+                min={today}
+                onChange={(e) => setSelectedDate(e.target.value >= today ? e.target.value : today)}
                 className="border border-slate-200 rounded-2xl px-4 py-2.5 text-sm bg-white shadow-sm outline-none focus:ring-2 focus:ring-teal-200"
               />
             </div>
@@ -431,6 +426,7 @@ export default function TurfSlotManager() {
                     const slotState = slotStateMap.get(normalized)?.state;
                     const isBlocked = slotState === 'BLOCKED';
                     const isBooked = slotState === 'BOOKED';
+                    const isExpiredOrStarted = slotState === 'EXPIRED' || slotState === 'STARTED';
                     const isOwnerBooked = ownerBookedSet.has(normalized);
 
                     return (
@@ -438,43 +434,51 @@ export default function TurfSlotManager() {
                         key={normalized}
                         type="button"
                         onClick={(event) => handleSlotClick(event, normalized)}
-                        disabled={saving || isBooked}
-                        title={isBlocked ? 'Click to unblock this date' : 'Click to mark booked. Hold Shift/Alt and click to block this date.'}
+                        disabled={saving || isBooked || isExpiredOrStarted}
+                        title={isExpiredOrStarted ? 'Past or already-started slots cannot be modified' : isBlocked ? 'Click to unblock this date' : 'Click to mark booked. Hold Shift/Alt and click to block this date.'}
                         className={`rounded-2xl border p-4 text-left transition-all ${isBooked
                           ? 'bg-slate-900 border-slate-800 text-slate-400 cursor-not-allowed line-through'
-                          : isOwnerBooked
-                            ? 'bg-amber-50 border-amber-200 text-amber-800'
-                            : isBlocked
-                              ? 'bg-rose-50 border-rose-200 text-rose-700 cursor-not-allowed line-through'
-                              : 'bg-teal-50/40 border-teal-100 text-slate-800 hover:border-teal-300 hover:-translate-y-0.5'
+                          : isExpiredOrStarted
+                            ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-75'
+                            : isOwnerBooked
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : isBlocked
+                                ? 'bg-rose-50 border-rose-200 text-rose-700 cursor-not-allowed line-through'
+                                : 'bg-teal-50/40 border-teal-100 text-slate-800 hover:border-teal-300 hover:-translate-y-0.5'
                           }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <p className="font-bold text-sm">{normalized}</p>
+                            <p className={`font-bold text-sm ${isExpiredOrStarted ? 'line-through' : ''}`}>{normalized}</p>
                             <p className="mt-1 text-xs font-medium opacity-80">
                               {isBooked
                                 ? 'Sold to customer'
-                                : isOwnerBooked
-                                  ? `Booked by owner until ${getReleaseText(normalized)}`
-                                  : isBlocked
-                                    ? 'Blocked by owner'
-                                    : 'Available'}
+                                : slotState === 'STARTED'
+                                  ? 'Already started'
+                                  : slotState === 'EXPIRED'
+                                    ? 'Expired'
+                                    : isOwnerBooked
+                                      ? `Booked by owner until ${getReleaseText(normalized)}`
+                                      : isBlocked
+                                        ? 'Blocked by owner'
+                                        : 'Available'}
                             </p>
                           </div>
                           <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${isBooked
                             ? 'bg-slate-800 text-slate-500'
-                            : isOwnerBooked
-                              ? 'bg-amber-100 text-amber-700'
-                              : isBlocked
-                                ? 'bg-rose-100 text-rose-600'
-                                : 'bg-white text-teal-600'
+                            : isExpiredOrStarted
+                              ? 'bg-slate-200 text-slate-400'
+                              : isOwnerBooked
+                                ? 'bg-amber-100 text-amber-700'
+                                : isBlocked
+                                  ? 'bg-rose-100 text-rose-600'
+                                  : 'bg-white text-teal-600'
                             }`}>
-                            {isBooked ? <CircleSlash2 className="w-4 h-4" /> : isOwnerBooked ? <Lock className="w-4 h-4" /> : isBlocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                            {isBooked || isExpiredOrStarted ? <CircleSlash2 className="w-4 h-4" /> : isOwnerBooked ? <Lock className="w-4 h-4" /> : isBlocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
                           </div>
                         </div>
 
-                        {!isBooked && !isBlocked && (
+                        {!isBooked && !isBlocked && !isExpiredOrStarted && (
                           <div className="mt-3 text-[11px] font-bold uppercase tracking-wider flex items-center justify-between">
                             <span>{isOwnerBooked ? 'Release' : 'Mark booked'}</span>
                             <span>{saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Lock className="w-3 h-3" />}</span>

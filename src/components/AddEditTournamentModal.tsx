@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Trophy, Calendar, MapPin, Users, DollarSign, Award, FileText, Phone, CheckCircle, AlertCircle } from 'lucide-react';
+import { ANT_TURF_ID, BRAND_NAME } from '../lib/turfConfig';
+import { getIstDateString } from '../lib/istTime';
 
 interface Turf {
   id: string;
@@ -104,13 +106,13 @@ export default function AddEditTournamentModal({
       });
     } else {
       setFormData({
-        turfId: turfs.length > 0 ? turfs[0].id : '',
+        turfId: ANT_TURF_ID || (turfs.length > 0 ? turfs[0].id : ''),
         name: '',
         sport: 'Football',
         description: '',
         bannerUrl: '',
         tournamentType: 'Knockout',
-        registrationStartDate: new Date().toISOString().split('T')[0],
+        registrationStartDate: getIstDateString(),
         registrationEndDate: '',
         startDate: '',
         endDate: '',
@@ -247,27 +249,20 @@ export default function AddEditTournamentModal({
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-slate-300 mb-1">Select Turf Venue *</label>
-                <select
-                  value={formData.turfId}
-                  onChange={(e) => handleChange('turfId', e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
-                  required
-                >
-                  <option value="" disabled>-- Select Turf --</option>
-                  {turfs.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} {t.location ? `(${t.location})` : ''}
-                    </option>
-                  ))}
-                </select>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Venue</label>
+                <input
+                  type="text"
+                  value={turfs[0]?.name || BRAND_NAME}
+                  disabled
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-300 opacity-80 cursor-not-allowed"
+                />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">Tournament Name *</label>
                 <input
                   type="text"
-                  placeholder="e.g. Kicko Premier League 2026"
+                  placeholder={`e.g. ${BRAND_NAME} Premier League 2026`}
                   value={formData.name || ''}
                   onChange={(e) => handleChange('name', e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"

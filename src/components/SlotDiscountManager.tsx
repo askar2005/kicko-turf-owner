@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Percent, Plus, Calendar, MapPin, Tag, CheckCircle, Clock, Edit3, Trash2, Power, AlertCircle, RefreshCw, Search } from 'lucide-react';
 import AddEditDiscountModal, { SlotDiscountData } from './AddEditDiscountModal';
 import { clearOwnerAuthAndRedirect, getOwnerAuthHeaders, getValidOwnerProfile } from '../lib/auth';
+import { ANT_TURF_ID, apiUrl } from '../lib/turfConfig';
 
 interface Turf {
   id: string;
@@ -48,22 +49,28 @@ export default function SlotDiscountManager() {
         clearOwnerAuthAndRedirect();
         return;
       }
-      // Fetch owner's turfs
-      const turfsRes = await fetch(`http://localhost:5000/api/turfs?ownerId=${ownerId}`, { headers: getAuthHeaders() });
+      if (!ANT_TURF_ID) {
+        setTurfs([]);
+        setDiscounts([]);
+        setLoading(false);
+        return;
+      }
+      // Fetch ANT Turf
+      const turfsRes = await fetch(apiUrl(`/api/turfs/${encodeURIComponent(ANT_TURF_ID)}`), { headers: getAuthHeaders() });
       if (turfsRes.ok) {
-        const myTurfs: Turf[] = await turfsRes.json();
-        setTurfs(myTurfs);
+        const turf: Turf = await turfsRes.json();
+        setTurfs([turf]);
       }
 
-      // Fetch owner slot discounts
-      const discRes = await fetch('http://localhost:5000/api/slot-discounts/owner', { headers: getAuthHeaders() });
+      // Fetch owner slot discounts scoped to ANT Turf
+      const discRes = await fetch(apiUrl('/api/slot-discounts/owner'), { headers: getAuthHeaders() });
       if (discRes.status === 401 || discRes.status === 403) {
         clearOwnerAuthAndRedirect();
         return;
       }
       if (discRes.ok) {
         const data = await discRes.json();
-        setDiscounts(data);
+        setDiscounts(Array.isArray(data) ? data.filter((d: any) => d.turfId === ANT_TURF_ID) : []);
       } else {
         const errData = await discRes.json();
         setError(errData.error || 'Failed to fetch slot discounts');

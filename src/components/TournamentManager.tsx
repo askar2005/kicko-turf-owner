@@ -3,6 +3,7 @@ import { Trophy, Plus, Calendar, MapPin, Users, DollarSign, Award, Edit3, Trash2
 import AddEditTournamentModal, { TournamentData } from './AddEditTournamentModal';
 import TournamentRegistrationsModal from './TournamentRegistrationsModal';
 import { clearOwnerAuthAndRedirect, getOwnerAuthHeaders, getValidOwnerProfile } from '../lib/auth';
+import { ANT_TURF_ID, apiUrl, BRAND_NAME } from '../lib/turfConfig';
 
 interface Turf {
   id: string;
@@ -76,22 +77,28 @@ export default function TournamentManager() {
         clearOwnerAuthAndRedirect();
         return;
       }
-      // Fetch turfs owned by this owner
-      const turfsRes = await fetch(`http://localhost:5000/api/turfs?ownerId=${ownerId}`, { headers: getAuthHeaders() });
+      if (!ANT_TURF_ID) {
+        setTurfs([]);
+        setTournaments([]);
+        setLoading(false);
+        return;
+      }
+      // Fetch ANT Turf
+      const turfsRes = await fetch(apiUrl(`/api/turfs/${encodeURIComponent(ANT_TURF_ID)}`), { headers: getAuthHeaders() });
       if (turfsRes.ok) {
-        const myTurfs: Turf[] = await turfsRes.json();
-        setTurfs(myTurfs);
+        const turf: Turf = await turfsRes.json();
+        setTurfs([turf]);
       }
 
-      // Fetch owner tournaments
-      const tourRes = await fetch('http://localhost:5000/api/tournaments/owner', { headers: getAuthHeaders() });
+      // Fetch owner tournaments scoped to ANT Turf
+      const tourRes = await fetch(apiUrl('/api/tournaments/owner'), { headers: getAuthHeaders() });
       if (tourRes.status === 401 || tourRes.status === 403) {
         clearOwnerAuthAndRedirect();
         return;
       }
       if (tourRes.ok) {
         const data = await tourRes.json();
-        setTournaments(data);
+        setTournaments(Array.isArray(data) ? data.filter((t: any) => t.turfId === ANT_TURF_ID) : []);
       } else {
         const errData = await tourRes.json();
         setError(errData.error || 'Failed to fetch tournaments');
@@ -251,7 +258,7 @@ export default function TournamentManager() {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-white">Tournament Management</h1>
-              <p className="text-xs text-slate-400">Create, publish, and manage sports tournaments for your turfs</p>
+              <p className="text-xs text-slate-400">Create, publish, and manage sports tournaments at {BRAND_NAME}.</p>
             </div>
           </div>
         </div>

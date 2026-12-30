@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Percent, Calendar, MapPin, Tag, CheckCircle, AlertCircle, Clock } from 'lucide-react';
+import { ANT_TURF_ID, BRAND_NAME } from '../lib/turfConfig';
+import { getIstDateString } from '../lib/istTime';
 
 interface Turf {
   id: string;
@@ -66,15 +68,15 @@ export default function AddEditDiscountModal({
 
   useEffect(() => {
     if (initialData) {
-      setSelectedTurfId(initialData.turfId || '');
+      setSelectedTurfId(initialData.turfId || ANT_TURF_ID || '');
       setDate(initialData.date ? initialData.date.split('T')[0] : '');
       setSelectedSlots(Array.isArray(initialData.slot) ? initialData.slot : [initialData.slot]);
       setDiscountPercentage(initialData.discountPercentage || 20);
       setLabel(initialData.label || '');
       setIsActive(initialData.isActive !== undefined ? initialData.isActive : true);
     } else {
-      setSelectedTurfId(turfs.length > 0 ? turfs[0].id : '');
-      const today = new Date().toISOString().split('T')[0];
+      setSelectedTurfId(ANT_TURF_ID || (turfs.length > 0 ? turfs[0].id : ''));
+      const today = getIstDateString();
       setDate(today);
       setSelectedSlots([]);
       setDiscountPercentage(20);
@@ -233,21 +235,13 @@ export default function AddEditDiscountModal({
           {/* Turf & Date */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Select Turf Venue *</label>
-              <select
-                value={selectedTurfId}
-                onChange={(e) => setSelectedTurfId(e.target.value)}
-                disabled={Boolean(initialData)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 disabled:opacity-60"
-                required
-              >
-                <option value="" disabled>-- Select Turf --</option>
-                {turfs.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Venue</label>
+              <input
+                type="text"
+                value={turfs.find((t) => t.id === selectedTurfId)?.name || BRAND_NAME}
+                disabled
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-300 opacity-80 cursor-not-allowed"
+              />
             </div>
 
             <div>
