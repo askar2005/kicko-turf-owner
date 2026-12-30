@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ANT_TURF_ID, apiUrl, BRAND_NAME, isAllowedTurfId } from '../lib/turfConfig';
 import { getIstDateString } from '../lib/istTime';
+import HomepageAppearanceSection from './HomepageAppearanceSection';
 
 const SLOT_TIMES = [
   '06:00 - 07:00',
@@ -508,6 +509,25 @@ export default function TurfSlotManager() {
             </div>
           </aside>
         </div>
+
+        {turfId && (
+          <HomepageAppearanceSection
+            turfId={turfId}
+            publishedUrl={turf?.heroBackgroundImageUrl || null}
+            updatedAt={turf?.heroBackgroundUpdatedAt || null}
+            onUpdated={(nextUrl, nextUpdatedAt) => {
+              setTurf((prev: any) =>
+                prev
+                  ? {
+                      ...prev,
+                      heroBackgroundImageUrl: nextUrl,
+                      heroBackgroundUpdatedAt: nextUpdatedAt,
+                    }
+                  : prev
+              );
+            }}
+          />
+        )}
       </div>
     </div>
   );
