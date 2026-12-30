@@ -526,6 +526,20 @@ export default function TurfSlotManager() {
                   : prev
               );
             }}
+            publishedCardUrl={turf?.turfCardImageUrl || null}
+            cardUpdatedAt={turf?.turfCardUpdatedAt || null}
+            startingPrice={turf?.pricePerHour ?? null}
+            onCardUpdated={(nextUrl, nextUpdatedAt) => {
+              setTurf((prev: any) =>
+                prev
+                  ? {
+                      ...prev,
+                      turfCardImageUrl: nextUrl,
+                      turfCardUpdatedAt: nextUpdatedAt,
+                    }
+                  : prev
+              );
+            }}
           />
         )}
       </div>
