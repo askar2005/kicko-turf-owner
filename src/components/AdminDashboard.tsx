@@ -227,8 +227,8 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   return (
     <div className="min-h-screen bg-gradient-to-br from-rose-50 via-teal-50 to-indigo-50 font-sans">
       {/* HEADER */}
-      <header className="bg-white/60 backdrop-blur-md border-b border-white/60 shadow-sm sticky top-0 z-10 p-2">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <header className="bg-white/60 backdrop-blur-md border-b border-white/60 shadow-sm sticky top-0 z-10 p-1.5 sm:p-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 flex shrink-0 items-center justify-center rounded-xl bg-teal-100 shadow-sm border border-teal-50">
               <div className="h-5 w-5 bg-teal-500 rounded-md" />
@@ -272,7 +272,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8">
         {loadError && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl p-4 flex items-center gap-3 text-sm font-medium">
             <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
@@ -281,7 +281,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         )}
 
         {/* TOP STATS */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-5">
           <StatCard
             title="MY TURF"
             value={BRAND_NAME}
