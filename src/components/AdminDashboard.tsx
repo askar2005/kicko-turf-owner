@@ -81,6 +81,9 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     const fetchDashboard = async () => {
       if (!ownerId) return;
       if (!ANT_TURF_ID) {
+        if (import.meta.env.DEV) {
+          console.error('[ANT Turf Config] Missing VITE_TURF_ID / VITE_ANT_TURF_ID.');
+        }
         setLoadError(`${BRAND_NAME} is not configured.`);
         setLoadingBookings(false);
         return;
@@ -91,8 +94,32 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         const res = await fetch(apiUrl(`/api/turfs/${encodeURIComponent(ANT_TURF_ID)}`), {
           headers: getAuthHeaders()
         });
+        if (res.status === 401) {
+          onLogout();
+          return;
+        }
+        if (res.status === 403) {
+          setLoadError(`This account is not authorized to manage ${BRAND_NAME}.`);
+          setLoadingBookings(false);
+          return;
+        }
+        if (res.status === 404) {
+          setLoadError(`${BRAND_NAME} record was not found. Please verify the configured turf ID.`);
+          setLoadingBookings(false);
+          return;
+        }
+        if (res.status === 400) {
+          setLoadError(`Invalid ${BRAND_NAME} ID configured.`);
+          setLoadingBookings(false);
+          return;
+        }
+        if (res.status >= 500) {
+          setLoadError('Backend server error while loading turf details. Please try again shortly.');
+          setLoadingBookings(false);
+          return;
+        }
         if (!res.ok) {
-          throw new Error(`Unable to connect to the server. Please try again.`);
+          throw new Error('Unable to connect to the server. Please try again.');
         }
         const turf = await res.json();
 
