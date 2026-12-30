@@ -8,12 +8,16 @@ import {
   AlertCircle,
   Sliders,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import AdminCharts from './AdminCharts';
-import AdminDatabase from './AdminDatabase';
-import BogoOfferManager from './BogoOfferManager';
-import TournamentManager from './TournamentManager';
-import SlotDiscountManager from './SlotDiscountManager';
+import { lazy, Suspense, useEffect, useState } from 'react';
+const AdminCharts = lazy(() => import('./AdminCharts'));
+const AdminDatabase = lazy(() => import('./AdminDatabase'));
+const BogoOfferManager = lazy(() => import('./BogoOfferManager'));
+const TournamentManager = lazy(() => import('./TournamentManager'));
+const SlotDiscountManager = lazy(() => import('./SlotDiscountManager'));
+
+const SectionFallback = () => (
+  <div className="h-32 rounded-3xl bg-white/60 border border-slate-100 animate-pulse" />
+);
 import { Camera } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ANT_TURF_ID, apiUrl, BRAND_NAME, getOwnerTurfPath } from '../lib/turfConfig';
@@ -458,13 +462,19 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         </div>
 
         {/* TOURNAMENT MANAGEMENT */}
-        <TournamentManager />
+        <Suspense fallback={<SectionFallback />}>
+          <TournamentManager />
+        </Suspense>
 
         {/* BOGO OFFER MANAGER */}
-        <BogoOfferManager />
+        <Suspense fallback={<SectionFallback />}>
+          <BogoOfferManager />
+        </Suspense>
 
         {/* SLOT DISCOUNT MANAGER */}
-        <SlotDiscountManager />
+        <Suspense fallback={<SectionFallback />}>
+          <SlotDiscountManager />
+        </Suspense>
 
         {/* ADMIN ANALYTICS */}
         <div className="bg-transparent mb-6">
@@ -472,7 +482,9 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             <h2 className="text-xl font-serif font-bold text-slate-800">Turf Analytics</h2>
             <p className="text-sm text-slate-500">Real-time booking and revenue trends for {BRAND_NAME}.</p>
           </div>
-          <AdminCharts bookings={bookings} />
+          <Suspense fallback={<SectionFallback />}>
+            <AdminCharts bookings={bookings} />
+          </Suspense>
         </div>
 
         {/* ADMIN DATABASE */}
@@ -481,7 +493,9 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             <h2 className="text-xl font-serif font-bold text-slate-800">Database Records</h2>
             <p className="text-sm text-slate-500">Comprehensive view of all {BRAND_NAME} transactions and reservations.</p>
           </div>
-          <AdminDatabase bookings={bookings} />
+          <Suspense fallback={<SectionFallback />}>
+            <AdminDatabase bookings={bookings} />
+          </Suspense>
         </div>
       </main>
     </div>

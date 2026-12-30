@@ -35,6 +35,16 @@ const getApiConfigurationError = (originalUrl: string, rewrittenUrl: string) => 
 };
 
 const originalFetch = window.fetch.bind(window);
+const inFlightGets = new Map<string, Promise<Response>>();
+
+const isDeduplicatableGet = (url: string, init?: RequestInit) => {
+  const method = String(init?.method || 'GET').toUpperCase();
+  if (method !== 'GET') return false;
+  if (init?.signal) return false;
+  // Never deduplicate auth endpoints or mutations
+  if (url.includes('/api/auth/')) return false;
+  return true;
+};
 
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const originalUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -45,24 +55,53 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     throw new Error(configurationError);
   }
 
-  try {
-    if (typeof input === 'string' || input instanceof URL) {
-      return await originalFetch(rewrittenUrl, init);
+  const doFetch = async () => {
+    try {
+      if (typeof input === 'string' || input instanceof URL) {
+        return await originalFetch(rewrittenUrl, init);
+      }
+
+      if (rewrittenUrl !== input.url) {
+        return await originalFetch(new Request(rewrittenUrl, input), init);
+      }
+
+      return await originalFetch(input, init);
+    } catch (error) {
+      if (error instanceof TypeError) {
+        console.error(`[API Connection Error] Failed to reach ${rewrittenUrl}:`, error);
+        throw new Error('Unable to connect to the server. Please try again.');
+      }
+
+      throw error;
+    }
+  };
+
+  if (isDeduplicatableGet(rewrittenUrl, init)) {
+    const authHeader =
+      init?.headers instanceof Headers
+        ? init.headers.get('Authorization') || ''
+        : Array.isArray(init?.headers)
+        ? init.headers.find(([k]) => k.toLowerCase() === 'authorization')?.[1] || ''
+        : (init?.headers as Record<string, string> | undefined)?.Authorization ||
+          (init?.headers as Record<string, string> | undefined)?.authorization ||
+          '';
+    const dedupeKey = `${rewrittenUrl}::${authHeader ? 'auth' : 'anon'}`;
+
+    const existing = inFlightGets.get(dedupeKey);
+    if (existing) {
+      const res = await existing;
+      return res.clone();
     }
 
-    if (rewrittenUrl !== input.url) {
-      return await originalFetch(new Request(rewrittenUrl, input), init);
-    }
-
-    return await originalFetch(input, init);
-  } catch (error) {
-    if (error instanceof TypeError) {
-      console.error(`[API Connection Error] Failed to reach ${rewrittenUrl}:`, error);
-      throw new Error('Unable to connect to the server. Please try again.');
-    }
-
-    throw error;
+    const promise = doFetch().finally(() => {
+      inFlightGets.delete(dedupeKey);
+    });
+    inFlightGets.set(dedupeKey, promise);
+    const res = await promise;
+    return res.clone();
   }
+
+  return doFetch();
 }) as typeof window.fetch;
 
 export {};

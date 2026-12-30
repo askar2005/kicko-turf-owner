@@ -1,11 +1,18 @@
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import Login from "./components/Login";
-import AdminDashboard from "./components/AdminDashboard";
-import QRScanner from "./components/QRScanner";
-import Settings from "./components/Settings";
-import TurfSlotManager from "./components/TurfSlotManager";
 import { clearOwnerAuth, getValidOwnerProfile } from "./lib/auth";
+
+const AdminDashboard = lazy(() => import("./components/AdminDashboard"));
+const QRScanner = lazy(() => import("./components/QRScanner"));
+const Settings = lazy(() => import("./components/Settings"));
+const TurfSlotManager = lazy(() => import("./components/TurfSlotManager"));
+
+const PageFallback = () => (
+  <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-rose-50 via-teal-50 to-indigo-50">
+    <div className="w-8 h-8 rounded-full border-4 border-teal-200 border-t-teal-500 animate-spin" />
+  </div>
+);
 
 function useAdminAuth() {
   const [isAuthed, setIsAuthed] = useState<boolean>(() => {
@@ -100,15 +107,17 @@ function TurfSlotManagerPage() {
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/admin" element={<AdminPage />} />
-        <Route path="/admin/turf/:turfId" element={<TurfSlotManagerPage />} />
-        <Route path="/admin/scan" element={<ScanPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/admin/turf/:turfId" element={<TurfSlotManagerPage />} />
+          <Route path="/admin/scan" element={<ScanPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
