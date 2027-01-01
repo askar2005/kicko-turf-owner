@@ -14,6 +14,7 @@ interface Row {
   turf: string;
   slot: string;
   amount: number;
+  transactionMode: string;
   status: string;
 }
 
@@ -35,6 +36,7 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
       turf: b.turf || "Unknown Turf",
       slot: b.slot || "N/A",
       amount: Number(b.amount) || 0,
+      transactionMode: String(b.transactionMode || 'ONLINE').toUpperCase() === 'OFFLINE' ? 'OFFLINE' : 'ONLINE',
       status: b.status || "Confirmed",
     }));
   }, [bookings]);
@@ -45,6 +47,7 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
       r.user.toLowerCase().includes(q) ||
       r.email.toLowerCase().includes(q) ||
       r.phone.toLowerCase().includes(q) ||
+      r.transactionMode.toLowerCase().includes(q) ||
       r.id.toLowerCase().includes(q) ||
       r.slot.toLowerCase().includes(q)
     );
@@ -77,6 +80,7 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
               <th className="px-6 py-4">Email Address</th>
               <th className="px-6 py-4">Turf Booked</th>
               <th className="px-6 py-4">Payment (₹)</th>
+              <th className="px-6 py-4 text-center">Mode</th>
               <th className="px-6 py-4 text-center">Status</th>
               <th className="px-6 py-4 text-center">Action</th>
             </tr>
@@ -124,6 +128,15 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
                     </div>
                   </td>
                   <td className="px-6 py-4 text-center">
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
+                      r.transactionMode === 'OFFLINE'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-teal-50 text-teal-700 border-teal-200'
+                    }`}>
+                      {r.transactionMode}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 text-center">
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase border ${r.status === 'Cancelled' ? 'bg-rose-50 text-rose-600 border-rose-100' : r.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-emerald-50 text-emerald-600 border-emerald-100'}`}>
                       <div className={`w-1.5 h-1.5 rounded-full ${r.status === 'Cancelled' ? 'bg-rose-500' : r.status === 'Pending' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                       {r.status}
@@ -146,7 +159,7 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
 
             {filteredRows.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-6 py-12 text-center text-slate-400 bg-slate-50/30">
+                <td colSpan={9} className="px-6 py-12 text-center text-slate-400 bg-slate-50/30">
                   <div className="flex flex-col items-center justify-center">
                     <Search className="w-8 h-8 text-slate-300 mb-3" />
                     <p className="font-medium text-slate-500 text-sm">No booking records found.</p>
@@ -219,6 +232,16 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
                 <div className="flex justify-between items-center py-2 border-b border-slate-100/60">
                   <span className="text-sm text-slate-500 font-medium">Payment</span>
                   <span className="text-sm font-bold text-slate-800">₹{selectedBooking.amount.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b border-slate-100/60">
+                  <span className="text-sm text-slate-500 font-medium">Mode of Transaction</span>
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
+                    selectedBooking.transactionMode === 'OFFLINE'
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : 'bg-teal-50 text-teal-700 border-teal-200'
+                  }`}>
+                    {selectedBooking.transactionMode}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center py-2">
                   <span className="text-sm text-slate-500 font-medium">Status</span>

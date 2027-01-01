@@ -166,18 +166,33 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
 
         for (const b of turfBookings) {
           const slotStr = `${b.startTime} - ${b.endTime}`;
+          const isOffline = String(b.transactionMode || '').toUpperCase() === 'OFFLINE';
           const priceVal = slotPricesMap[slotStr];
-          const slotPrice = priceVal !== undefined ? parseFloat(String(priceVal)) : (turf.pricePerHour || turf.price || 1200);
+          const slotPrice = isOffline && b.offlineAmount != null
+            ? Number(b.offlineAmount)
+            : (priceVal !== undefined ? parseFloat(String(priceVal)) : (turf.pricePerHour || turf.price || 1200));
+
+          const displayName = isOffline
+            ? (b.offlineCustomerName || b.user?.name || 'Offline Customer')
+            : (b.user?.name || b.userId || 'Customer');
+          const displayEmail = isOffline
+            ? (b.offlineCustomerEmail || '')
+            : (b.user?.email || '');
+          const displayPhone = isOffline
+            ? (b.offlineCustomerPhone || '')
+            : (b.user?.phone || '');
 
           allBookings.push({
             id: b.id,
             date: b.date,
             turf: turf.name || BRAND_NAME,
             slot: slotStr,
-            user: b.user?.name || b.userId,
-            userName: b.user?.name || b.userId,
-            userEmail: b.user?.email || '',
-            userPhone: b.user?.phone || '',
+            user: displayName,
+            userName: displayName,
+            userEmail: displayEmail,
+            userPhone: displayPhone,
+            transactionMode: isOffline ? 'OFFLINE' : 'ONLINE',
+            paymentStatus: b.paymentStatus || (isOffline ? 'UNPAID' : 'PAID'),
             createdAt: b.createdAt || null,
             amount: slotPrice,
             status: b.status
@@ -212,6 +227,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
       String(b.user || '').toLowerCase().includes(q) ||
       String(b.userEmail || '').toLowerCase().includes(q) ||
       String(b.userPhone || '').toLowerCase().includes(q) ||
+      String(b.transactionMode || '').toLowerCase().includes(q) ||
       String(b.id || '').toLowerCase().includes(q) ||
       String(b.slot || '').toLowerCase().includes(q) ||
       String(b.date || '').toLowerCase().includes(q)
@@ -230,7 +246,10 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     const bDateStr = normalizeBookingDateIst(b.date);
     if (bDateStr === todayStr) {
       todayBookingsCount++;
-      todayRevenue += Number(b.amount) || 0;
+      // Only include collected online revenue; exclude uncollected offline reservations
+      if (!(b.transactionMode === 'OFFLINE' && b.paymentStatus !== 'PAID')) {
+        todayRevenue += Number(b.amount) || 0;
+      }
     }
     if (bDateStr >= sevenDaysAgoStr && bDateStr <= todayStr) {
       lastWeekBookingsCount++;
@@ -413,6 +432,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
                     <th className="py-3 px-2">Email</th>
                     <th className="py-3 px-2">Mobile</th>
                     <th className="py-3 px-2">Amount</th>
+                    <th className="py-3 px-2">Mode</th>
                     <th className="py-3 px-2">Status</th>
                   </tr>
                 </thead>
@@ -445,6 +465,15 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
                       </td>
                       <td className="py-4 px-2 font-semibold text-slate-700 whitespace-nowrap">₹{b.amount}</td>
                       <td className="py-4 px-2 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
+                          b.transactionMode === 'OFFLINE'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-teal-50 text-teal-700 border-teal-200'
+                        }`}>
+                          {b.transactionMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE'}
+                        </span>
+                      </td>
+                      <td className="py-4 px-2 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 text-[11px] font-bold tracking-wide uppercase border border-emerald-100">
                           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                           {b.status}
@@ -465,9 +494,9 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
                     const str = String(val ?? '');
                     return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
                   };
-                  const header = 'Booking ID,Date,Turf,Slot,User,Email,Mobile,Amount,Status';
+                  const header = 'Booking ID,Date,Turf,Slot,User,Email,Mobile,Amount,Mode of Transaction,Status';
                   const rows = filteredBookings.map((b) =>
-                    [b.id, b.date, BRAND_NAME, b.slot, b.user, b.userEmail || 'Not provided', b.userPhone || 'Not provided', b.amount, b.status].map(escapeCsv).join(',')
+                    [b.id, b.date, BRAND_NAME, b.slot, b.user, b.userEmail || 'Not provided', b.userPhone || 'Not provided', b.amount, b.transactionMode || 'ONLINE', b.status].map(escapeCsv).join(',')
                   );
                   const csv = [header, ...rows].join('\n');
                   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

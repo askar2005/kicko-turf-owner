@@ -129,6 +129,14 @@ export default function TurfSlotManager() {
     slotPriceOverrides: {},
   });
 
+  // Manual offline booking modal state
+  const [manualBookingSlot, setManualBookingSlot] = useState<string | null>(null);
+  const [manualName, setManualName] = useState('');
+  const [manualPhone, setManualPhone] = useState('');
+  const [manualEmail, setManualEmail] = useState('');
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [manualSuccess, setManualSuccess] = useState<string | null>(null);
+
   // Individual slot price modal state
   const [editingPriceSlot, setEditingPriceSlot] = useState<string | null>(null);
   const [priceInput, setPriceInput] = useState('');
@@ -246,17 +254,101 @@ export default function TurfSlotManager() {
     return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
+  const openManualBookingModal = (slot: string) => {
+    const normalized = normalizeSlotLabel(slot);
+    setManualError(null);
+    setManualSuccess(null);
+    setManualName('');
+    setManualPhone('');
+    setManualEmail('');
+    setManualBookingSlot(normalized);
+  };
+
+  const handleConfirmManualBooking = async () => {
+    if (!turfId || !manualBookingSlot || saving) return;
+    const cleanName = manualName.trim();
+    const cleanEmail = manualEmail.trim().toLowerCase();
+    const digits = manualPhone.replace(/\D/g, '');
+    const national =
+      digits.length === 12 && digits.startsWith('91')
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith('0')
+          ? digits.slice(1)
+          : digits;
+
+    if (!cleanName) {
+      setManualError('Customer full name is required.');
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(national)) {
+      setManualError('Please enter a valid 10-digit Indian mobile number (+91).');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setManualError('Please enter a valid email address.');
+      return;
+    }
+
+    setSaving(true);
+    setManualError(null);
+    setError(null);
+
+    try {
+      const res = await fetch(apiUrl(`/api/turfs/${turfId}/owner-booked-slot`), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          date: selectedDate,
+          slot: manualBookingSlot,
+          status: 'BOOKED',
+          customerName: cleanName,
+          customerPhone: `+91${national}`,
+          customerEmail: cleanEmail,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to confirm offline booking.');
+      }
+
+      setAvailability((prev) => ({
+        ...prev,
+        ownerBookedSlots: safeOwnerBooked(data.ownerBookedSlots || []),
+        slotStates: Array.isArray(data.slotStates) ? data.slotStates : prev.slotStates,
+      }));
+      setManualSuccess(`Offline booking confirmed for ${cleanName} (${manualBookingSlot}).`);
+      setManualBookingSlot(null);
+    } catch (e: any) {
+      if (isFetchNetworkError(e)) {
+        setManualError('Unable to reach the backend. Please try again.');
+        return;
+      }
+      setManualError(e?.message || 'Failed to confirm offline booking.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const toggleOwnerBooked = async (slot: string) => {
     if (!turfId) return;
     const normalized = normalizeSlotLabel(slot);
     const currentState = slotStateMap.get(normalized)?.state;
     if (currentState === 'BLOCKED' || currentState === 'BOOKED') return;
 
+    const isOwnerBooked = ownerBookedSet.has(normalized);
+    if (!isOwnerBooked) {
+      openManualBookingModal(normalized);
+      return;
+    }
+
     setSaving(true);
     setError(null);
 
     try {
-      const isOpen = ownerBookedSet.has(normalized);
       const res = await fetch(apiUrl(`/api/turfs/${turfId}/owner-booked-slot`), {
         method: 'PUT',
         headers: {
@@ -266,19 +358,21 @@ export default function TurfSlotManager() {
         body: JSON.stringify({
           date: selectedDate,
           slot: normalized,
-          status: isOpen ? 'OPEN' : 'BOOKED',
+          status: 'OPEN',
         }),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to update slot');
+        throw new Error(data.error || 'Failed to release slot');
       }
 
       setAvailability((prev) => ({
         ...prev,
         ownerBookedSlots: safeOwnerBooked(data.ownerBookedSlots || []),
+        slotStates: Array.isArray(data.slotStates) ? data.slotStates : prev.slotStates,
       }));
+      setManualSuccess(`Released offline booking for ${normalized}.`);
     } catch (e: any) {
       if (isFetchNetworkError(e)) {
         console.warn('Owner booked slot update failed because the backend could not be reached.', e);
@@ -323,13 +417,14 @@ export default function TurfSlotManager() {
         throw new Error(data.error || 'Failed to update blocked slot');
       }
 
-      setAvailability({
+      setAvailability((prev) => ({
+        ...prev,
         activeSlots: safeJsonArray(data.activeSlots || availability.activeSlots),
         blockedSlots: safeJsonArray(data.blockedSlots || []),
         bookedSlots: safeJsonArray(data.bookedSlots || availability.bookedSlots),
         ownerBookedSlots: safeOwnerBooked(data.ownerBookedSlots || availability.ownerBookedSlots),
         slotStates: Array.isArray(data.slotStates) ? data.slotStates : availability.slotStates,
-      });
+      }));
     } catch (e: any) {
       if (isFetchNetworkError(e)) {
         console.warn('Blocked slot update failed because the backend could not be reached.', e);
@@ -543,6 +638,11 @@ export default function TurfSlotManager() {
                     {priceSuccess}
                   </div>
                 )}
+                {manualSuccess && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 px-4 py-3 text-sm font-semibold mb-4">
+                    {manualSuccess}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
                   {approvedSlots.map((slot) => {
                     const normalized = normalizeSlotLabel(slot);
@@ -660,6 +760,117 @@ export default function TurfSlotManager() {
             </div>
           </aside>
         </div>
+
+        {manualBookingSlot && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+            <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 w-full max-w-md max-h-[92vh] overflow-y-auto p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-xl font-serif font-bold text-slate-900">Manual Booking</h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Enter walk-in customer details to reserve this slot offline.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManualBookingSlot(null)}
+                  className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 border border-slate-100 p-3 text-xs">
+                <div>
+                  <p className="text-slate-400 font-semibold uppercase tracking-wide">Date</p>
+                  <p className="font-bold text-slate-800 mt-0.5">{selectedDate}</p>
+                </div>
+                <div>
+                  <p className="text-slate-400 font-semibold uppercase tracking-wide">Slot</p>
+                  <p className="font-bold text-slate-800 mt-0.5">{manualBookingSlot}</p>
+                </div>
+                <div>
+                  <p className="text-slate-400 font-semibold uppercase tracking-wide">Price</p>
+                  <p className="font-bold text-teal-700 mt-0.5">{money(getEffectiveSlotPrice(manualBookingSlot))}</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Customer Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={manualName}
+                    onChange={(e) => setManualName(e.target.value)}
+                    placeholder="Enter customer full name"
+                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-teal-200 focus:border-teal-400"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Customer Phone Number
+                  </label>
+                  <div className="relative flex items-center">
+                    <span className="absolute left-4 text-sm font-bold text-slate-500 border-r border-slate-200 pr-2 select-none">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={manualPhone}
+                      onChange={(e) => setManualPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      placeholder="9876543210"
+                      className="w-full rounded-2xl border border-slate-200 bg-white pl-16 pr-4 py-2.5 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-teal-200 focus:border-teal-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Customer Email Address
+                  </label>
+                  <input
+                    type="email"
+                    value={manualEmail}
+                    onChange={(e) => setManualEmail(e.target.value)}
+                    placeholder="customer@example.com"
+                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-teal-200 focus:border-teal-400"
+                  />
+                </div>
+              </div>
+
+              {manualError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600">
+                  {manualError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setManualBookingSlot(null)}
+                  className="px-4 py-2.5 rounded-2xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleConfirmManualBooking}
+                  className="px-5 py-2.5 rounded-2xl bg-teal-500 hover:bg-teal-600 text-white text-xs font-bold shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Confirm Offline Booking
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {editingPriceSlot && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
