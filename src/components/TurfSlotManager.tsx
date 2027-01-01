@@ -6,8 +6,10 @@ import {
   CircleSlash2,
   Loader2,
   Lock,
+  Pencil,
   Shield,
   Unlock,
+  X,
 } from 'lucide-react';
 import { ANT_TURF_ID, apiUrl, BRAND_NAME, isAllowedTurfId } from '../lib/turfConfig';
 import { getIstDateString } from '../lib/istTime';
@@ -117,13 +119,22 @@ export default function TurfSlotManager() {
     bookedSlots: string[];
     ownerBookedSlots: Array<{ slot: string; date: string; releaseAt: string }>;
     slotStates: Array<{ slot: string; state: string; releaseAt?: string }>;
+    slotPriceOverrides: Record<string, number>;
   }>({
     activeSlots: [],
     blockedSlots: [],
     bookedSlots: [],
     ownerBookedSlots: [],
     slotStates: [],
+    slotPriceOverrides: {},
   });
+
+  // Individual slot price modal state
+  const [editingPriceSlot, setEditingPriceSlot] = useState<string | null>(null);
+  const [priceInput, setPriceInput] = useState('');
+  const [priceSaving, setPriceSaving] = useState(false);
+  const [priceError, setPriceError] = useState<string | null>(null);
+  const [priceSuccess, setPriceSuccess] = useState<string | null>(null);
 
   const authHeaders = useMemo(() => {
     const profileStr = localStorage.getItem('kicko_admin_profile');
@@ -167,6 +178,7 @@ export default function TurfSlotManager() {
             bookedSlots: safeJsonArray(av.bookedSlots),
             ownerBookedSlots: safeOwnerBooked(av.ownerBookedSlots),
             slotStates: safeSlotStates(av.slotStates),
+            slotPriceOverrides: av.slotPriceOverrides && typeof av.slotPriceOverrides === 'object' ? av.slotPriceOverrides : {},
           });
         } else {
           console.warn('Availability request failed, using turf fallback data.');
@@ -176,6 +188,7 @@ export default function TurfSlotManager() {
             bookedSlots: [],
             ownerBookedSlots: safeOwnerBooked(turfData.ownerBookedSlots),
             slotStates: [],
+            slotPriceOverrides: {},
           });
         }
       } catch (availabilityError) {
@@ -186,6 +199,7 @@ export default function TurfSlotManager() {
           bookedSlots: [],
           ownerBookedSlots: safeOwnerBooked(turfData.ownerBookedSlots),
           slotStates: [],
+          slotPriceOverrides: {},
         });
       }
     } catch (e: any) {
@@ -349,6 +363,108 @@ export default function TurfSlotManager() {
     return state !== 'BLOCKED' && state !== 'BOOKED' && state !== 'OWNER_BOOKED' && state !== 'EXPIRED' && state !== 'STARTED';
   }).length;
 
+  const baseSlotPrices = useMemo(() => {
+    const map: Record<string, number> = {};
+    try {
+      if (turf?.slotPrices) {
+        const parsed = typeof turf.slotPrices === 'string' ? JSON.parse(turf.slotPrices) : turf.slotPrices;
+        if (parsed && typeof parsed === 'object') {
+          Object.entries(parsed).forEach(([k, v]) => {
+            const num = Number(v);
+            if (Number.isFinite(num)) map[normalizeSlotLabel(k)] = num;
+          });
+        }
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+    return map;
+  }, [turf?.slotPrices]);
+
+  const getDefaultSlotPrice = (slot: string) => {
+    const norm = normalizeSlotLabel(slot);
+    return baseSlotPrices[norm] !== undefined ? baseSlotPrices[norm] : Number(turf?.pricePerHour || 0);
+  };
+
+  const getEffectiveSlotPrice = (slot: string) => {
+    const norm = normalizeSlotLabel(slot);
+    const ov = availability.slotPriceOverrides?.[norm];
+    return ov !== undefined && Number.isFinite(Number(ov)) ? Number(ov) : getDefaultSlotPrice(norm);
+  };
+
+  const openPriceModal = (event: React.MouseEvent, slot: string) => {
+    event.stopPropagation();
+    const norm = normalizeSlotLabel(slot);
+    setPriceError(null);
+    setPriceSuccess(null);
+    setEditingPriceSlot(norm);
+    setPriceInput(String(getEffectiveSlotPrice(norm)));
+  };
+
+  const handleSaveSlotPrice = async () => {
+    if (!turfId || !editingPriceSlot || priceSaving) return;
+    const numeric = Number(priceInput);
+    if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 1000000) {
+      setPriceError('Enter a valid positive amount up to ₹10,00,000.');
+      return;
+    }
+
+    setPriceSaving(true);
+    setPriceError(null);
+    try {
+      const res = await fetch(apiUrl(`/api/turfs/${encodeURIComponent(turfId)}/slot-price`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ date: selectedDate, slot: editingPriceSlot, price: numeric }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to update slot price.');
+      }
+      setAvailability((prev) => ({
+        ...prev,
+        slotPriceOverrides: {
+          ...prev.slotPriceOverrides,
+          [editingPriceSlot]: Number(data.override?.price ?? numeric),
+        },
+      }));
+      setPriceSuccess(`Updated price for ${editingPriceSlot} to ${money(data.override?.price ?? numeric)}.`);
+      setEditingPriceSlot(null);
+    } catch (err: any) {
+      setPriceError(err?.message || 'Failed to update slot price.');
+    } finally {
+      setPriceSaving(false);
+    }
+  };
+
+  const handleResetSlotPrice = async () => {
+    if (!turfId || !editingPriceSlot || priceSaving) return;
+    setPriceSaving(true);
+    setPriceError(null);
+    try {
+      const res = await fetch(apiUrl(`/api/turfs/${encodeURIComponent(turfId)}/slot-price`), {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ date: selectedDate, slot: editingPriceSlot }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to reset slot price.');
+      }
+      setAvailability((prev) => {
+        const next = { ...prev.slotPriceOverrides };
+        delete next[editingPriceSlot];
+        return { ...prev, slotPriceOverrides: next };
+      });
+      setPriceSuccess(`Reset ${editingPriceSlot} price to default (${money(getDefaultSlotPrice(editingPriceSlot))}).`);
+      setEditingPriceSlot(null);
+    } catch (err: any) {
+      setPriceError(err?.message || 'Failed to reset slot price.');
+    } finally {
+      setPriceSaving(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-slate-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
@@ -422,6 +538,11 @@ export default function TurfSlotManager() {
                     {error}
                   </div>
                 )}
+                {priceSuccess && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 px-4 py-3 text-sm font-semibold mb-4">
+                    {priceSuccess}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
                   {approvedSlots.map((slot) => {
                     const normalized = normalizeSlotLabel(slot);
@@ -430,8 +551,11 @@ export default function TurfSlotManager() {
                     const isBooked = slotState === 'BOOKED';
                     const isExpiredOrStarted = slotState === 'EXPIRED' || slotState === 'STARTED';
                     const isOwnerBooked = ownerBookedSet.has(normalized);
+                    const effectivePrice = getEffectiveSlotPrice(normalized);
+                    const hasPriceOverride = availability.slotPriceOverrides?.[normalized] !== undefined;
+                    const canEditPrice = !isBooked && !isBlocked && !isOwnerBooked && !isExpiredOrStarted;
 
-                    return (
+  return (
                       <button
                         key={normalized}
                         type="button"
@@ -480,6 +604,32 @@ export default function TurfSlotManager() {
                           </div>
                         </div>
 
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <span className={`text-xs font-extrabold ${hasPriceOverride ? 'text-teal-700' : 'opacity-80'}`}>
+                            {money(effectivePrice)}
+                            {hasPriceOverride && <span className="ml-1 text-[10px] font-semibold uppercase text-teal-600">(Custom)</span>}
+                          </span>
+                          {canEditPrice && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => openPriceModal(e, normalized)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  openPriceModal(e as unknown as React.MouseEvent, normalized);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-teal-200 text-teal-700 hover:bg-teal-50 text-[10px] font-bold transition-colors"
+                              title="Edit price for this slot"
+                            >
+                              <Pencil className="w-2.5 h-2.5" />
+                              Edit Price
+                            </span>
+                          )}
+                        </div>
+
                         {!isBooked && !isBlocked && !isExpiredOrStarted && (
                           <div className="mt-3 text-[11px] font-bold uppercase tracking-wider flex items-center justify-between">
                             <span>{isOwnerBooked ? 'Release' : 'Mark booked'}</span>
@@ -510,6 +660,93 @@ export default function TurfSlotManager() {
             </div>
           </aside>
         </div>
+
+        {editingPriceSlot && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+            <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 w-full max-w-md p-6 space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-xl font-serif font-bold text-slate-900">Edit Slot Price</h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Applies only to {selectedDate} • {editingPriceSlot}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingPriceSlot(null)}
+                  className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 flex items-center justify-between text-sm">
+                <span className="text-slate-500 font-medium">Current Price</span>
+                <span className="font-bold text-slate-900">{money(getEffectiveSlotPrice(editingPriceSlot))}</span>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  New Price (INR)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold">₹</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="1000000"
+                    step="1"
+                    value={priceInput}
+                    onChange={(e) => setPriceInput(e.target.value)}
+                    placeholder="Enter price in INR"
+                    className="w-full rounded-2xl border border-slate-200 bg-white pl-9 pr-4 py-3 text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-teal-200 focus:border-teal-400"
+                  />
+                </div>
+              </div>
+
+              {priceError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600">
+                  {priceError}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                {availability.slotPriceOverrides?.[editingPriceSlot] !== undefined ? (
+                  <button
+                    type="button"
+                    disabled={priceSaving}
+                    onClick={handleResetSlotPrice}
+                    className="px-4 py-2.5 rounded-2xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-bold disabled:opacity-50"
+                  >
+                    Reset to Default ({money(getDefaultSlotPrice(editingPriceSlot))})
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={priceSaving}
+                    onClick={() => setEditingPriceSlot(null)}
+                    className="px-4 py-2.5 rounded-2xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={priceSaving}
+                    onClick={handleSaveSlotPrice}
+                    className="px-5 py-2.5 rounded-2xl bg-teal-500 hover:bg-teal-600 text-white text-xs font-bold shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5"
+                  >
+                    {priceSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {turfId && (
           <HomepageAppearanceSection

@@ -176,12 +176,20 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             slot: slotStr,
             user: b.user?.name || b.userId,
             userName: b.user?.name || b.userId,
+            userEmail: b.user?.email || '',
+            userPhone: b.user?.phone || '',
+            createdAt: b.createdAt || null,
             amount: slotPrice,
             status: b.status
           });
         }
 
         allBookings.sort((a, b) => {
+          const createdA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const createdB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          if (createdA && createdB && createdA !== createdB) {
+            return createdB - createdA;
+          }
           const dateA = new Date(`${a.date}T${a.slot.split(' - ')[0]}:00`);
           const dateB = new Date(`${b.date}T${b.slot.split(' - ')[0]}:00`);
           return dateB.getTime() - dateA.getTime();
@@ -198,13 +206,17 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     fetchDashboard();
   }, []);
 
-  const filteredBookings = bookings.filter(
-    (b) =>
-      String(b.user || '').toLowerCase().includes(search.toLowerCase()) ||
-      String(b.id || '').toLowerCase().includes(search.toLowerCase()) ||
-      String(b.slot || '').toLowerCase().includes(search.toLowerCase()) ||
-      String(b.date || '').toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredBookings = bookings.filter((b) => {
+    const q = search.toLowerCase();
+    return (
+      String(b.user || '').toLowerCase().includes(q) ||
+      String(b.userEmail || '').toLowerCase().includes(q) ||
+      String(b.userPhone || '').toLowerCase().includes(q) ||
+      String(b.id || '').toLowerCase().includes(q) ||
+      String(b.slot || '').toLowerCase().includes(q) ||
+      String(b.date || '').toLowerCase().includes(q)
+    );
+  });
 
   // Calculate stats in Asia/Kolkata (+05:30)
   const todayStr = getIstDateString();
@@ -398,6 +410,8 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
                     <th className="py-3 px-2">Turf</th>
                     <th className="py-3 px-2">Slot</th>
                     <th className="py-3 px-2">User</th>
+                    <th className="py-3 px-2">Email</th>
+                    <th className="py-3 px-2">Mobile</th>
                     <th className="py-3 px-2">Amount</th>
                     <th className="py-3 px-2">Status</th>
                   </tr>
@@ -405,22 +419,32 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
 
                 <tbody>
                   {filteredBookings.map((b, i) => (
-                    <tr key={i} className="border-b border-slate-50/50 hover:bg-slate-50/50 transition-colors last:border-none">
-                      <td className="py-4 px-2 font-medium text-slate-700">{b.date}</td>
-                      <td className="py-4 px-2 text-slate-600">{b.turf}</td>
-                      <td className="py-4 px-2 text-slate-500">
+                    <tr key={b.id || i} className="border-b border-slate-50/50 hover:bg-slate-50/50 transition-colors last:border-none">
+                      <td className="py-4 px-2 font-medium text-slate-700 whitespace-nowrap">{b.date}</td>
+                      <td className="py-4 px-2 text-slate-600 whitespace-nowrap">{b.turf}</td>
+                      <td className="py-4 px-2 text-slate-500 whitespace-nowrap">
                         <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md text-xs font-mono">{b.slot}</span>
                       </td>
-                      <td className="py-4 px-2">
+                      <td className="py-4 px-2 whitespace-nowrap">
                         <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xs font-bold">
+                          <div className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xs font-bold shrink-0">
                             {b.user.charAt(0)}
                           </div>
                           <span className="text-slate-700 font-medium">{b.user}</span>
                         </div>
                       </td>
-                      <td className="py-4 px-2 font-semibold text-slate-700">₹{b.amount}</td>
-                      <td className="py-4 px-2">
+                      <td className="py-4 px-2 whitespace-nowrap">
+                        <span className={`text-xs font-medium ${b.userEmail ? 'text-slate-700' : 'text-slate-400 italic'}`}>
+                          {b.userEmail || 'Not provided'}
+                        </span>
+                      </td>
+                      <td className="py-4 px-2 whitespace-nowrap">
+                        <span className={`text-xs font-medium ${b.userPhone ? 'text-slate-700' : 'text-slate-400 italic'}`}>
+                          {b.userPhone || 'Not provided'}
+                        </span>
+                      </td>
+                      <td className="py-4 px-2 font-semibold text-slate-700 whitespace-nowrap">₹{b.amount}</td>
+                      <td className="py-4 px-2 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 text-[11px] font-bold tracking-wide uppercase border border-emerald-100">
                           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                           {b.status}
@@ -441,9 +465,9 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
                     const str = String(val ?? '');
                     return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
                   };
-                  const header = 'Booking ID,Date,Turf,Slot,User,Amount,Status';
+                  const header = 'Booking ID,Date,Turf,Slot,User,Email,Mobile,Amount,Status';
                   const rows = filteredBookings.map((b) =>
-                    [b.id, b.date, BRAND_NAME, b.slot, b.user, b.amount, b.status].map(escapeCsv).join(',')
+                    [b.id, b.date, BRAND_NAME, b.slot, b.user, b.userEmail || 'Not provided', b.userPhone || 'Not provided', b.amount, b.status].map(escapeCsv).join(',')
                   );
                   const csv = [header, ...rows].join('\n');
                   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

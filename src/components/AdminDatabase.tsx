@@ -9,6 +9,8 @@ interface Row {
   id: string;
   date: string;
   user: string;
+  phone: string;
+  email: string;
   turf: string;
   slot: string;
   amount: number;
@@ -28,6 +30,8 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
         } catch { return b.date; }
       })(),
       user: b.userName || b.user || "Unknown User",
+      phone: b.userPhone ? String(b.userPhone).trim() : "",
+      email: b.userEmail ? String(b.userEmail).trim() : "",
       turf: b.turf || "Unknown Turf",
       slot: b.slot || "N/A",
       amount: Number(b.amount) || 0,
@@ -35,11 +39,16 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
     }));
   }, [bookings]);
 
-  const filteredRows = rows.filter(r =>
-    r.user.toLowerCase().includes(search.toLowerCase()) ||
-    r.id.toLowerCase().includes(search.toLowerCase()) ||
-    r.slot.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredRows = rows.filter(r => {
+    const q = search.toLowerCase();
+    return (
+      r.user.toLowerCase().includes(q) ||
+      r.email.toLowerCase().includes(q) ||
+      r.phone.toLowerCase().includes(q) ||
+      r.id.toLowerCase().includes(q) ||
+      r.slot.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="flex flex-col rounded-b-xl -mx-6 -mb-6">
@@ -49,7 +58,7 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by user or booking..."
+            placeholder="Search name, phone, email, or booking..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 bg-white/50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-200 transition-all shadow-sm"
@@ -64,6 +73,8 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
             <tr className="text-slate-500 border-b border-slate-100/60 uppercase text-[11px] tracking-wider font-semibold">
               <th className="px-6 py-4">Date & Time</th>
               <th className="px-6 py-4">Customer</th>
+              <th className="px-6 py-4">Phone Number</th>
+              <th className="px-6 py-4">Email Address</th>
               <th className="px-6 py-4">Turf Booked</th>
               <th className="px-6 py-4">Payment (₹)</th>
               <th className="px-6 py-4 text-center">Status</th>
@@ -91,6 +102,16 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
                       </div>
                       <span className="font-medium text-slate-700">{r.user}</span>
                     </div>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className={`text-xs font-medium ${r.phone ? 'text-slate-700' : 'text-slate-400 italic'}`}>
+                      {r.phone || 'Not provided'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className={`text-xs font-medium ${r.email ? 'text-slate-700' : 'text-slate-400 italic'}`}>
+                      {r.email || 'Not provided'}
+                    </span>
                   </td>
                   <td className="px-6 py-4">
                     <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-slate-50 text-slate-600 border border-slate-100/60">
@@ -125,7 +146,7 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
 
             {filteredRows.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-12 text-center text-slate-400 bg-slate-50/30">
+                <td colSpan={8} className="px-6 py-12 text-center text-slate-400 bg-slate-50/30">
                   <div className="flex flex-col items-center justify-center">
                     <Search className="w-8 h-8 text-slate-300 mb-3" />
                     <p className="font-medium text-slate-500 text-sm">No booking records found.</p>
@@ -171,6 +192,18 @@ export default function AdminDatabase({ bookings }: AdminDatabaseProps) {
               </div>
 
               <div className="space-y-4">
+                <div className="flex justify-between items-center py-2 border-b border-slate-100/60">
+                  <span className="text-sm text-slate-500 font-medium">Phone Number</span>
+                  <span className={`text-sm font-semibold ${selectedBooking.phone ? 'text-slate-800' : 'text-slate-400 italic'}`}>
+                    {selectedBooking.phone || 'Not provided'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b border-slate-100/60">
+                  <span className="text-sm text-slate-500 font-medium">Email Address</span>
+                  <span className={`text-sm font-semibold break-all text-right max-w-[65%] ${selectedBooking.email ? 'text-slate-800' : 'text-slate-400 italic'}`}>
+                    {selectedBooking.email || 'Not provided'}
+                  </span>
+                </div>
                 <div className="flex justify-between items-center py-2 border-b border-slate-100/60">
                   <span className="text-sm text-slate-500 font-medium">Turf Booked</span>
                   <span className="text-sm font-semibold text-slate-800">{selectedBooking.turf}</span>
