@@ -1,4 +1,4 @@
-export const BRAND_NAME = import.meta.env.VITE_BRAND_NAME?.trim() || 'ANT Turf';
+export const BRAND_NAME = (import.meta.env.VITE_BRAND_NAME?.trim() || 'ANT TURF').toUpperCase();
 export const ANT_TURF_ID =
   import.meta.env.VITE_TURF_ID?.trim() || import.meta.env.VITE_ANT_TURF_ID?.trim() || '';
 

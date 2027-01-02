@@ -18,7 +18,6 @@ const SlotDiscountManager = lazy(() => import('./SlotDiscountManager'));
 const SectionFallback = () => (
   <div className="h-32 rounded-3xl bg-white/60 border border-slate-100 animate-pulse" />
 );
-import { Camera } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ANT_TURF_ID, apiUrl, BRAND_NAME, getOwnerTurfPath } from '../lib/turfConfig';
 import { getIstDateDaysAgo, getIstDateString, normalizeBookingDateIst } from '../lib/istTime';
@@ -53,17 +52,6 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     }
     return "Owner";
   })();
-
-  const role = (() => {
-    if (adminProfileStr) {
-      try {
-        const profile = JSON.parse(adminProfileStr);
-        return String(profile.role || "OWNER").toUpperCase();
-      } catch { }
-    }
-    return 'UNKNOWN';
-  })();
-  const hasScannerAccess = ['SUPER_ADMIN', 'ADMIN', 'SUPPORT_ADMIN', 'OWNER'].includes(role);
 
   const [bookings, setBookings] = useState<any[]>([]);
   const [ownerTurfs, setOwnerTurfs] = useState<any[]>([]);
@@ -279,16 +267,6 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {hasScannerAccess && (
-              <button
-                onClick={() => navigate('/admin/scan')}
-                className="flex items-center gap-2 text-slate-700 hover:text-teal-600 hover:bg-teal-50 px-4 py-2 rounded-full transition-all text-sm font-medium border border-transparent hover:border-teal-100"
-              >
-                <Camera className="w-4 h-4" />
-                <span className="hidden sm:inline">QR Scanner</span>
-                <span className="sm:hidden">Scan</span>
-              </button>
-            )}
             <button
               onClick={() => navigate('/settings')}
               className="flex items-center gap-2 text-slate-700 hover:text-teal-600 hover:bg-teal-50 px-4 py-2 rounded-full transition-all text-sm font-medium border border-transparent hover:border-teal-100"
@@ -490,25 +468,97 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
             <div className="mt-6 flex justify-end">
               <button
                 onClick={() => {
-                  const escapeCsv = (val: unknown) => {
-                    const str = String(val ?? '');
-                    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-                  };
-                  const header = 'Booking ID,Date,Turf,Slot,User,Email,Mobile,Amount,Mode of Transaction,Status';
-                  const rows = filteredBookings.map((b) =>
-                    [b.id, b.date, BRAND_NAME, b.slot, b.user, b.userEmail || 'Not provided', b.userPhone || 'Not provided', b.amount, b.transactionMode || 'ONLINE', b.status].map(escapeCsv).join(',')
-                  );
-                  const csv = [header, ...rows].join('\n');
-                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                  const a = document.createElement('a');
-                  a.href = URL.createObjectURL(blob);
-                  a.download = `ANT-Turf-Bookings-${todayStr}.csv`;
-                  a.click();
+                  const escapeHtml = (val: unknown) =>
+                    String(val ?? '')
+                      .replace(/&/g, '&amp;')
+                      .replace(/</g, '&lt;')
+                      .replace(/>/g, '&gt;')
+                      .replace(/"/g, '&quot;')
+                      .replace(/'/g, '&#39;');
+
+                  const rowsHtml = filteredBookings.length > 0
+                    ? filteredBookings
+                        .map((b, idx) => `
+                          <tr>
+                            <td>${idx + 1}</td>
+                            <td>${escapeHtml(b.date)}</td>
+                            <td>${escapeHtml(b.turf || BRAND_NAME)}</td>
+                            <td>${escapeHtml(b.slot)}</td>
+                            <td>${escapeHtml(b.user)}</td>
+                            <td>${escapeHtml(b.userEmail || 'Not provided')}</td>
+                            <td>${escapeHtml(b.userPhone || 'Not provided')}</td>
+                            <td style="text-align:right;font-weight:600;">&#8377;${Number(b.amount || 0).toLocaleString('en-IN')}</td>
+                            <td style="text-align:center;">${escapeHtml(b.transactionMode || 'ONLINE')}</td>
+                            <td style="text-align:center;">${escapeHtml(b.status)}</td>
+                          </tr>
+                        `)
+                        .join('')
+                    : `<tr><td colspan="10" style="text-align:center;padding:24px;color:#64748b;">No booking records found.</td></tr>`;
+
+                  const html = `<!doctype html>
+                    <html>
+                      <head>
+                        <meta charset="utf-8" />
+                        <title>${escapeHtml(BRAND_NAME)} - Recent Approvals (${escapeHtml(todayStr)})</title>
+                        <style>
+                          body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
+                          .header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; border-bottom: 2px solid #0d9488; padding-bottom: 10px; }
+                          h1 { margin: 0; font-size: 20px; color: #0f172a; }
+                          .meta { font-size: 12px; color: #475569; }
+                          table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+                          th, td { border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; }
+                          th { background: #f1f5f9; color: #334155; text-transform: uppercase; font-size: 10px; letter-spacing: 0.04em; }
+                          tr:nth-child(even) td { background: #f8fafc; }
+                          @media print {
+                            @page { size: landscape; margin: 12mm; }
+                            body { padding: 0; }
+                          }
+                        </style>
+                      </head>
+                      <body>
+                        <div class="header">
+                          <div>
+                            <h1>${escapeHtml(BRAND_NAME)} — Recent Approvals</h1>
+                            <div class="meta">Generated on ${escapeHtml(new Date().toLocaleString('en-IN'))} &bull; Total Records: ${filteredBookings.length}</div>
+                          </div>
+                        </div>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>#</th>
+                              <th>Date</th>
+                              <th>Turf</th>
+                              <th>Slot</th>
+                              <th>User</th>
+                              <th>Email</th>
+                              <th>Mobile</th>
+                              <th style="text-align:right;">Amount</th>
+                              <th style="text-align:center;">Mode</th>
+                              <th style="text-align:center;">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>${rowsHtml}</tbody>
+                        </table>
+                      </body>
+                    </html>`;
+
+                  const printWindow = window.open('', '_blank', 'width=1100,height=700');
+                  if (!printWindow) {
+                    setLoadError('Please allow pop-ups in your browser to export PDF.');
+                    return;
+                  }
+                  printWindow.document.open();
+                  printWindow.document.write(html);
+                  printWindow.document.close();
+                  printWindow.focus();
+                  setTimeout(() => {
+                    printWindow.print();
+                  }, 250);
                 }}
                 className="flex items-center gap-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-800 px-5 py-2.5 rounded-full text-sm font-medium transition-all shadow-sm"
               >
                 <Download className="w-4 h-4" />
-                Export CSV
+                Export PDF
               </button>
             </div>
           )}

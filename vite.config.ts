@@ -13,7 +13,6 @@ export default defineConfig({
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
           'charts-vendor': ['recharts'],
-          'qr-vendor': ['html5-qrcode'],
         },
       },
     },

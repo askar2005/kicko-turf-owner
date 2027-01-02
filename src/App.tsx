@@ -4,7 +4,6 @@ import Login from "./components/Login";
 import { clearOwnerAuth, getValidOwnerProfile } from "./lib/auth";
 
 const AdminDashboard = lazy(() => import("./components/AdminDashboard"));
-const QRScanner = lazy(() => import("./components/QRScanner"));
 const Settings = lazy(() => import("./components/Settings"));
 const TurfSlotManager = lazy(() => import("./components/TurfSlotManager"));
 
@@ -62,20 +61,6 @@ function AdminPage() {
   return <AdminDashboard onLogout={onLogout} />;
 }
 
-function ScanPage() {
-  const nav = useNavigate();
-  const { isAuthed } = useAdminAuth();
-
-  useEffect(() => {
-    if (!isAuthed) {
-      nav("/login", { replace: true });
-    }
-  }, [isAuthed, nav]);
-
-  if (!isAuthed) return null;
-  return <QRScanner />;
-}
-
 function SettingsPage() {
   const nav = useNavigate();
   const { isAuthed } = useAdminAuth();
@@ -113,7 +98,6 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/turf/:turfId" element={<TurfSlotManagerPage />} />
-          <Route path="/admin/scan" element={<ScanPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
